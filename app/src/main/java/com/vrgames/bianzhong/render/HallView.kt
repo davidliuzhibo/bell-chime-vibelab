@@ -62,6 +62,15 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
     private val selectMat = rim(color(0.6f, 1f, 0.7f, 0.9f)).shared()
     private val orbs = ArrayList<Entity>()
     private val mallets = ArrayList<Pair<Entity, Double>>()
+    // v0.4.0: note trails and the gold rings of perfect strokes (a small pool; age < 0 = idle).
+    private val trails = ArrayList<List<Entity>>()
+    private val goldTrail = unlit(color(1f, 0.72f, 0.18f, 0.45f), com.pico.spatial.core.ecs.resource.BlendingMode.TRANSPARENT).shared()
+    private val sideTrail = unlit(color(0.25f, 0.7f, 1f, 0.45f), com.pico.spatial.core.ecs.resource.BlendingMode.TRANSPARENT).shared()
+    private val ringMat = unlit(color(1f, 0.85f, 0.35f, 0.8f), com.pico.spatial.core.ecs.resource.BlendingMode.TRANSPARENT).shared()
+    private val ringMesh = MeshResource.createTorus(1f, 0.9f).shared()
+    private val rings: MutableList<Pair<Entity, Double>> by lazy {
+        MutableList(4) { (model(ringMesh, ringMat).also { it.enabled = false; root.addChild(it) }) to -1.0 }
+    }
     private var drummer: Entity? = null
     private var chimer: Entity? = null
     private var drumBob = 0.0
@@ -79,6 +88,17 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
     private val exhibitRing = model(MeshResource.createTorus(1f, 0.97f), unlit(color(1f, 0.8f, 0.3f)).shared()).apply { enabled = false }
     private var exhibitSwing = HashMap<BellKind, Double>()
 
+    /** v0.5.0: which slot's place each bell hangs at now (the restore chapter's swaps); absent = its own. */
+    private val hungAt = HashMap<Int, Bell>()
+
+    /**
+     * v0.5.0: where every bell can be struck now, as it hangs (swapped, or at the look-alike size), for the remote
+     * mallets. Read from the frame callback: replaced whole, never changed in place.
+     */
+    @Volatile var spots: List<com.vrgames.bianzhong.core.BellSpot> = com.vrgames.bianzhong.core.RackLayout.HOME
+        private set
+
+    // (Declared before init: build() uses them.)
     init {
         build()
     }
@@ -86,24 +106,16 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
     // ---- Layout ----
 
     /** Where bell [b] hangs: its top's middle (hall frame) and the yaw that turns its face to the player. */
-    fun anchor(b: Bell): Pair<Vec3, Double> {
-        val n = Rack.tierOf(b.tier).size
-        val (r, spread, top) = TIERS[b.tier]
-        val az = if (n == 1) 0.0 else -spread + 2 * spread * b.slot / (n - 1)
-        val a = Math.toRadians(az)
-        return Vec3(r * sin(a), top, -r * cos(a)) to -az
+    fun anchor(b: Bell): Pair<Vec3, Double> = com.vrgames.bianzhong.core.RackLayout.anchor(b)
+
+    /** The point to strike on bell [b] at [part] (hall frame), for lights and sounds (the 侧鼓 light on the right side). */
+    fun strikePoint(b: Bell, part: Part): Vec3 {
+        val s = com.vrgames.bianzhong.core.RackLayout.spot(b, b, bellHeight(b))
+        return if (part == Part.MIDDLE) s.centre else s.rightSide
     }
 
-    /** The point to strike on bell [b] at [part] (hall frame), for lights and sounds. */
-    fun strikePoint(b: Bell, part: Part): Vec3 {
-        val (top, yaw) = anchor(b)
-        val h = bellHeight(b)
-        val w = h * WIDTH
-        val y = Math.toRadians(yaw)
-        val face = Vec3(sin(y), 0.0, cos(y))
-        val right = Vec3(cos(y), 0.0, -sin(y))
-        val c = top + Vec3(0.0, -h * 0.62, 0.0) + face * (w * 0.28)
-        return if (part == Part.MIDDLE) c else c + right * (w * 0.38)
+    private fun respot() {
+        spots = Rack.BELLS.map { b -> com.vrgames.bianzhong.core.RackLayout.spot(b, hungAt[b.id] ?: b, bellHeight(b)) }
     }
 
     private fun bellHeight(b: Bell) = if (b.id in uniform) Rack.tierOf(1).first { it.slot == 4 }.height else b.height
@@ -175,6 +187,7 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
         val (top, yaw) = anchor(b)
         val h = bellHeight(b).toFloat()
         val w = h * WIDTH.toFloat()
+        hungAt.remove(b.id)
         val holder = Entity().apply {
             setPos(Vector3(top.x.toFloat(), top.y.toFloat(), top.z.toFloat()))
             transform().eulerAngles = EulerAngles(0f, yaw.toFloat(), 0f)
@@ -216,6 +229,7 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
         holders[b.id] = holder
         swing[b.id] = 0.0
         receive(holder)
+        respot()
     }
 
     /** The model for a bell: which kind it is on the original rack. Stands on its rim, height 1. */
@@ -334,6 +348,8 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
         val (top, yaw) = anchor(slotBell)
         holder.setPos(Vector3(top.x.toFloat(), top.y.toFloat(), top.z.toFloat()))
         holder.transform().eulerAngles = EulerAngles(0f, yaw.toFloat(), 0f)
+        if (slotBell.id == bellId) hungAt.remove(bellId) else hungAt[bellId] = slotBell
+        respot()
     }
 
     // ---- Lights ----
@@ -366,12 +382,18 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
      * [now] is the song time; notes within [LEAD] seconds are drawn.
      */
     fun notes(upcoming: List<Note>, now: Double) {
-        while (orbs.size < upcoming.size) orbs += model(sphere, goldOrb).also { root.addChild(it) }
+        while (orbs.size < upcoming.size) {
+            orbs += model(sphere, goldOrb).also { root.addChild(it) }
+            // v0.4.0 (PICO 1119: 「乐谱光点也可以考虑优化，比如增加特效」): each light trails two fading motes.
+            trails += List(2) { model(sphere, goldTrail).also { root.addChild(it) } }
+        }
         for (i in orbs.indices) {
             val o = orbs[i]
             val n = upcoming.getOrNull(i)
+            val tr = trails[i]
             if (n == null) {
                 if (o.enabled) o.enabled = false
+                tr.forEach { if (it.enabled) it.enabled = false }
                 continue
             }
             val left = (n.time - now).coerceIn(0.0, LEAD)
@@ -386,16 +408,50 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
             o.setScale(s.toFloat())
             val m = if (n.damp) dampOrb else if (n.part == Part.SIDE) sideOrb else goldOrb
             o.components[ModelComponent::class.java]?.materials?.let { mats -> if (mats.size > 0 && mats[0] !== m) mats[0] = m }
+            // The trail: where this light was a moment ago, smaller and fainter.
+            val tm = if (n.damp) dampOrb else if (n.part == Part.SIDE) sideTrail else goldTrail
+            tr.forEachIndexed { j, t ->
+                val back = ((n.time - now) + 0.07 * (j + 1)).coerceIn(0.0, LEAD)
+                val kb = back / LEAD
+                val q = strikePoint(n.bell, n.part) + Vec3(sin(y), 0.0, cos(y)) * (0.06 + kb * FALL) + Vec3(0.0, kb * 0.08, 0.0)
+                t.enabled = left > 0.02
+                t.setPos(q)
+                t.setScale((s * (0.7 - 0.2 * j)).toFloat())
+                t.components[ModelComponent::class.java]?.materials?.let { mats -> if (mats.size > 0 && mats[0] !== tm) mats[0] = tm }
+            }
         }
+    }
+
+    /** v0.4.0: a judged stroke on [b] at [part]: a burst of light, and a gold ring spreading from it on a perfect. */
+    fun judgeBurst(b: Bell, part: Part, perfect: Boolean) {
+        val p = strikePoint(b, part)
+        sparkle.emit(p + Vec3(0.0, 0.0, 0.03), if (perfect) 26 else 10, if (perfect) 0.5 else 0.3, 0.7, if (perfect) 0.009f else 0.006f)
+        if (!perfect) return
+        val ring = rings.firstOrNull { it.second < 0 } ?: rings.minByOrNull { -it.second } ?: return
+        val i = rings.indexOf(ring)
+        val (_, yaw) = anchor(b)
+        ring.first.setPos(p + Vec3(sin(Math.toRadians(yaw)), 0.0, cos(Math.toRadians(yaw))) * 0.04)
+        ring.first.transform().eulerAngles = EulerAngles(90f, yaw.toFloat(), 0f)
+        ring.first.enabled = true
+        rings[i] = ring.first to 0.0
+    }
+
+    /** v0.4.0: a combo milestone: light rains over the top row. */
+    fun comboBurst() {
+        for (b in Rack.tierOf(2)) sparkle.emit(strikePoint(b, Part.MIDDLE) + Vec3(0.0, 0.25, 0.0), 10, 0.45, 1.3, 0.008f, Vec3(0.0, 0.1, 0.0))
     }
 
     // ---- Strokes ----
 
-    /** A stroke on [b] at [part]: the bell swings, light flashes, a mallet shows where it was struck. */
-    fun struck(b: Bell, part: Part, strong: Boolean = true) {
+    /**
+     * A stroke on [b] at [part]: the bell swings, light flashes, and for a pinch ([flash]) a mallet shows where it was
+     * struck. v0.5.0: a remote mallet's own strike shows no second, sideways mallet ([flash] false).
+     */
+    fun struck(b: Bell, part: Part, strong: Boolean = true, flash: Boolean = true) {
         swing[b.id] = if (strong) 1.0 else 0.5
         val p = strikePoint(b, part)
         sparkle.emit(p + Vec3(0.0, 0.0, 0.03), if (strong) 14 else 6, 0.35, 0.6, 0.007f)
+        if (!flash) return
         val (_, yaw) = anchor(b)
         val mallet = models["mallet"]?.clone(Entity.CloneOptions(true, true))?.also { it.setScale(0.32f) }
             ?: model(MeshResource.createCylinder(0.3f, 0.012f), redTrim)
@@ -449,6 +505,15 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
         }
         mallets.clear()
         mallets.addAll(keep)
+        // Perfect rings: spread to 4x in 0.4 s and are gone.
+        for (i in rings.indices) {
+            val (e, age) = rings[i]
+            if (age < 0) continue
+            val a = age + dt
+            if (a > 0.4) { e.enabled = false; rings[i] = e to -1.0; continue }
+            e.setScale((0.03 + 0.12 * a / 0.4).toFloat())
+            rings[i] = e to a
+        }
         drumBob = max(0.0, drumBob - dt * 5)
         chimeBob = max(0.0, chimeBob - dt * 5)
         drummer?.getChildren()?.firstOrNull()?.setPos(Vector3(0f, (0.015 * drumBob).toFloat(), 0f))
@@ -475,10 +540,10 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
     }
 
     companion object {
-        /** Per tier: arc radius, half the spread (degrees), and the beam's height. */
-        val TIERS = listOf(Triple(1.55, 45.0, 0.98), Triple(1.35, 56.0, 1.47), Triple(1.42, 45.0, 1.86))
+        /** Per tier: arc radius, half the spread (degrees), and the beam's height (core/RackLayout). */
+        val TIERS = com.vrgames.bianzhong.core.RackLayout.TIERS
         /** A bell's width over its height (the 合瓦 shape, seen from the front). */
-        const val WIDTH = 0.72
+        const val WIDTH = com.vrgames.bianzhong.core.RackLayout.WIDTH
         const val LEAD = 1.6
         const val FALL = 0.6
         const val SKY_R = 9f

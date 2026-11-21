@@ -23,18 +23,47 @@ import com.vrgames.bianzhong.core.Part
  * right) · walk (every level in order) · pinch --es id "<bell>,m|s" · grant --es id <stars> · show ·
  * free · hidden · listen · view --es id "turn,lift" · look --es id "yaw,pitch" · window --es id
  * score|guide|menu|close · reset · stop
+ *
+ * v0.4.1, which hand pinched (tags BellTest and BellInput):
+ *   hand --es id "L|R,x,y,z,pinch,ready|notready,live|frozen"   a fake tracked hand (x, y, z metres from the eyes: x
+ *        right, y up, z back; pinch "0.55" or rising "0.2>0.8"; frozen = the same reading every frame); "L,off" / "off"
+ *   handpinch --es id "<bell>,m|s,x,y,z"   a pinch on that bell, eyes on its middle (m) or side (s), by a hand at x, y, z,
+ *        through the same code as a real pinch; logs which part was struck
+ *
+ * v0.5.0, the remote mallets (tags BellTest and BellInput):
+ *   aim --es id "<bell>|yaw,pitch|off"   the head's forward ray (at a bell, or yaw right / pitch up in degrees); logs the
+ *        bell the mallets go to and the flight time
+ *   rhand --es id "L|R,x,y,z,live|frozen|off"   a fake hand into the remote-mallet path (x, y, z from the eyes); logs
+ *        calibrating / ready / rest, or for frozen that it stops striking and rests
+ *   rswing --es id "L|R,dist_m,ms[,bell]"   one synthetic swing (5 ms steps within the call); logs θ at the crossing, the
+ *        speed and the bell and part struck, or "too slow"
+ *   replace --es id 2.5   measure the eye height again, the head reading zeros for that many seconds
+ *   guide --es id pin|off   keep the 「举起双手」 card up (for a screenshot) / let it go
+ *   follow   toggles 「演奏时木槌自动跟谱」
  */
 object AutoPilot {
     const val ACTION = "com.vrgames.bianzhong.TEST"
     const val TAG = "BellTest"
     private val main = Handler(Looper.getMainLooper())
     var debug = false; private set
+    /** v0.4.1: the stage's handlers of `hand` and `handpinch` (set while it is up). */
+    var handHook: ((String) -> Unit)? = null
+    var handPinchHook: ((String) -> Unit)? = null
+    /** v0.5.0: the stage's handlers of `aim`, `rhand`, `rswing` and `replace`. */
+    var aimHook: ((String) -> Unit)? = null
+    var rhandHook: ((String) -> Unit)? = null
+    var rswingHook: ((String) -> Unit)? = null
+    var replaceHook: ((Double) -> Unit)? = null
 
     fun register(context: Context) {
         if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         debug = true
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) = command(i.getStringExtra("cmd") ?: "", i.getStringExtra("id"))
+            override fun onReceive(c: Context, i: Intent) {
+                // 2026-11-19: the menu's 退出, for the emulator test (every window of the app should go).
+                if (i.getStringExtra("cmd") == "quit") { android.util.Log.i(TAG, "cmd quit"); com.vrgames.bianzhong.platform.AppExit.finishAll(c) }
+                else command(i.getStringExtra("cmd") ?: "", i.getStringExtra("id"))
+            }
         }
         ContextCompat.registerReceiver(context.applicationContext, receiver, IntentFilter(ACTION), ContextCompat.RECEIVER_EXPORTED)
         Log.i(TAG, "ready")
@@ -45,6 +74,12 @@ object AutoPilot {
     private fun command(cmd: String, id: String?) {
         Log.i(TAG, "cmd $cmd ${id.orEmpty()}")
         when (cmd) {
+            "aim" -> aimHook?.invoke(id ?: "off") ?: Log.w(TAG, "aim: no stage")
+            "rhand" -> id?.let { s -> rhandHook?.invoke(s) ?: Log.w(TAG, "rhand: no stage") }
+            "rswing" -> id?.let { s -> rswingHook?.invoke(s) ?: Log.w(TAG, "rswing: no stage") }
+            "replace" -> replaceHook?.invoke(id?.toDoubleOrNull() ?: 0.0) ?: Log.w(TAG, "replace: no stage")
+            "guide" -> Game.debugGuide(id != "off")
+            "follow" -> Game.toggleMalletFollow()
             "start" -> Game.start()
             "open" -> Levels.ALL.firstOrNull { it.id == id }?.let { Game.open(it) }
             "begin" -> Game.begin()
@@ -54,6 +89,8 @@ object AutoPilot {
                 walkAt = 0
                 main.postDelayed(::walkStep, 300)
             }
+            "hand" -> handHook?.invoke(id ?: "off") ?: Log.w(TAG, "hand: no stage")
+            "handpinch" -> id?.let { s -> handPinchHook?.invoke(s) ?: Log.w(TAG, "handpinch: no stage") }
             "pinch" -> id?.split(",")?.let { (b, p) -> Game.pinch(b.toInt(), if (p == "s") Part.SIDE else Part.MIDDLE, SystemClock.uptimeMillis()) }
             "grant" -> Game.grant(id?.toIntOrNull() ?: 3)
             "show" -> Game.grandShow()

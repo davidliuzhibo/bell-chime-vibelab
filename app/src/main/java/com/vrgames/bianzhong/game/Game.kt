@@ -12,7 +12,9 @@ import androidx.compose.runtime.setValue
 import com.vrgames.bianzhong.core.BellKind
 import com.vrgames.bianzhong.core.BellTopics
 import com.vrgames.bianzhong.core.Judge
+import com.vrgames.bianzhong.core.HitGate
 import com.vrgames.bianzhong.core.Practice
+import com.vrgames.bianzhong.core.RemoteMallet
 import com.vrgames.bianzhong.core.Levels
 import com.vrgames.bianzhong.core.Note
 import com.vrgames.bianzhong.core.Part
@@ -70,6 +72,16 @@ object Game {
     var lastJudge by mutableStateOf<Judge?>(null)
     var combo by mutableIntStateOf(0)
     var bestCombo = 0
+    /** v0.4.0: the run's points (Score), and what the result card shows. */
+    var score by mutableIntStateOf(0); private set
+    var resultScore = 0; private set
+    var resultGrade = ""; private set
+    var resultBest = 0; private set
+    var newRecord = false; private set
+    /** Best score of each song (level id, or "jingle"), saved. */
+    private val bestScores = HashMap<String, Int>()
+    /** v0.4.0: which hand pinched a bell, when the headset tracks hands (left = 侧鼓, right = 正鼓). */
+    var handsSeen by mutableStateOf(false)
     var selected by mutableStateOf<Int?>(null)
     var menuOpen by mutableStateOf(false)
     var confirmRestart by mutableStateOf(false)
@@ -117,7 +129,10 @@ object Game {
         prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { p ->
             musicOn = p.getBoolean("music", true)
             calibMs = p.getInt("calib", 0)
+            malletFollow = p.getBoolean("mallet_follow", false)
+            malletStrikes = p.getInt("mallet_strikes", 0)
             progress = Progress.load(p.getString("progress", null))
+            p.getString("best_scores", "")!!.split(",").forEach { e -> val f = e.split(":"); if (f.size == 2) f[1].toIntOrNull()?.let { bestScores[f[0]] = it } }
             p.getString("recording", null)?.split(";")?.forEach { e ->
                 val f = e.split(",")
                 if (f.size == 3) runCatching { recording += Triple(f[0].toLong(), f[1].toInt(), Part.valueOf(f[2])) }
@@ -155,6 +170,7 @@ object Game {
         view?.lookAlike(emptySet())
         resetHang()
         phase = Phase.INTRO
+        if (l.kind == Levels.Kind.SONG) introVoice(l.id)
         version++
     }
 
@@ -166,6 +182,7 @@ object Game {
         song = Songs.JINGLE
         speed = 1.0
         phase = Phase.INTRO
+        introVoice("jingle")
         version++
     }
 
@@ -175,12 +192,15 @@ object Game {
         val l = level
         combo = 0
         bestCombo = 0
+        score = 0
+        newRecord = false
         lastJudge = null
         when (l?.kind) {
             Levels.Kind.TUTORIAL -> {
                 tutorial = Tutorial()
                 phase = Phase.TUTORIAL
                 say(tutorial!!.current!!.say)
+                showHandsGuide()
             }
             Levels.Kind.RESTORE -> {
                 val r = Restore()
@@ -195,6 +215,7 @@ object Game {
                     phase = Phase.PRACTICE
                     say(p.say)
                 }
+                showHandsGuide()
             }
             else -> {
                 val s = song ?: return
@@ -203,7 +224,15 @@ object Game {
                 songStart = SystemClock.uptimeMillis() + (COUNT_BEATS * s.beat / speed * 1000).toLong()
                 lastBeat = -COUNT_BEATS - 1
                 phase = Phase.COUNTIN
-                say(if (fast) "高手谱：快三成！" else "准备……")
+                // v0.5.0: no voice during the count-in (the mallets' line is said on the song's intro card instead).
+                if (speaking == "mallets") stopNarration()
+                // v0.4.0: the first song tells the two hands and the scoring once.
+                val told = prefs?.getBoolean("lr_told", false) == true
+                if (!told) {
+                    prefs?.edit()?.putBoolean("lr_told", true)?.apply()
+                    say("金色的光点：右手挥槌（或右手捏）敲正鼓；蓝色的：左手挥槌（或左手捏）敲侧鼓。连着敲准，连击越长得分越高。")
+                } else say(if (fast) "高手谱：快三成！" else "准备……")
+                showHandsGuide()
             }
         }
         version++
@@ -214,7 +243,7 @@ object Game {
         view?.clearPitchBars()
         hangRestore()
         phase = Phase.RESTORE
-        say("捏一下钟听它的音，金色柱子会记下音高。再捏另一口，两口就换位置。要让柱子从左到右一级比一级高。")
+        say("敲一下钟（挥木槌或捏）听它的音，金色柱子会记下音高。再敲另一口，两口就换位置。要让柱子从左到右一级比一级高。")
     }
 
     private fun hangPractice() {
@@ -277,10 +306,12 @@ object Game {
             }
             speaking = id
             music?.ducked = true
+            Log.i(TAG, "narration $id")
         }.onFailure { android.util.Log.i("BellStage", "narration $id: ${it.message}") }
     }
 
     fun stopNarration() {
+        if (speaking != null) Log.i(TAG, "narration $speaking stopped")
         runCatching { narrator?.stop() }
         runCatching { narrator?.release() }
         narrator = null
@@ -290,11 +321,21 @@ object Game {
 
     // ---- Pinches ----
 
-    /** A pinch on bell [id] at [part], at uptime [at] (ms). */
-    fun pinch(id: Int, part: Part, at: Long) {
+    /**
+     * A stroke on bell [id] at [part], at uptime [at] (ms): a pinch, or (v0.5.0) a remote mallet's strike ([src]) at
+     * [volume] (from the swing's speed; full-voiced at 1).
+     */
+    fun pinch(id: Int, part: Part, at: Long, src: HitGate.Source = HitGate.Source.PINCH, volume: Float = 1f) {
         val b = Rack.BELLS.getOrNull(id) ?: return
         val s = sound
         val now = SystemClock.uptimeMillis()
+        val flash = src == HitGate.Source.PINCH
+        val hard = flash || volume >= 0.999f
+        // The bell sounds (at the swing's loudness) and swings; only a pinch shows the flash of a mallet.
+        fun ring(p: Part, strong: Boolean = true) {
+            s?.strike(b, p, now, volume)
+            view?.struck(b, p, strong && hard, flash)
+        }
         when (phase) {
             Phase.TUTORIAL -> {
                 val t = tutorial ?: return
@@ -303,19 +344,16 @@ object Game {
                 val ok = t.pinch(b, part, ringing)
                 if (ok && step.damp) {
                     s?.damp(b); view?.damped(b)
-                } else {
-                    s?.strike(b, part, now); view?.struck(b, part)
-                }
-                if (!ok) say(if (step.bell.id != b.id) "不是这一口：看发亮的那口钟。" else if (step.damp) "要趁它还在响的时候捏。" else "这口钟对了，换成${step.part.label}试试。")
+                } else ring(part)
+                if (!ok) say(if (step.bell.id != b.id) "不是这一口：看发亮的那口钟。" else if (step.damp) "要趁它还在响的时候再敲一下。" else "这口钟对了：${if (step.part == Part.SIDE) "换左手（敲侧鼓）" else "换右手（敲正鼓）"}试试。")
                 else if (t.done) finish(t.stars(), 1.0) else say(t.current!!.say)
             }
             Phase.PRACTICE -> {
                 val p = practice ?: return
-                s?.strike(b, Part.MIDDLE, now)
-                view?.struck(b, Part.MIDDLE, false)
+                ring(Part.MIDDLE, false)
                 if (id in p.order) view?.showPitchBar(b)
                 if (!p.pinch(id)) {
-                    say("捏发亮的那一口钟。")
+                    say("敲发亮的那一口钟。")
                     return
                 }
                 selected = if (p.step == Practice.Step.PICK_HIGH) id else null
@@ -328,8 +366,7 @@ object Game {
             }
             Phase.RESTORE -> {
                 val r = restore ?: return
-                s?.strike(b, Part.MIDDLE, now)
-                view?.struck(b, Part.MIDDLE, false)
+                ring(Part.MIDDLE, false)
                 if (id in r.order) view?.showPitchBar(b)
                 val i = r.order.indexOf(id)
                 if (i < 0) {
@@ -356,7 +393,8 @@ object Game {
                 when (val h = p.hit(t, b, part, partAssist)) {
                     is Performance.Hit.Struck -> {
                         val played = p.notes[h.index].part
-                        s?.strike(b, played, now); view?.struck(b, played)
+                        ring(played)
+                        view?.judgeBurst(b, played, h.judge == Judge.PERFECT)
                         judged(h.judge)
                     }
                     is Performance.Hit.Damped -> {
@@ -364,7 +402,7 @@ object Game {
                         judged(h.judge)
                     }
                     is Performance.Hit.Stray -> {
-                        s?.strike(b, part, now); view?.struck(b, part, false)
+                        ring(part, false)
                         combo = 0
                         h.why?.let { lastJudge = null; say(it) }
                     }
@@ -375,11 +413,9 @@ object Game {
                     if (recording.isEmpty()) recordStart = at
                     recording += Triple(at - recordStart, id, part)
                 }
-                s?.strike(b, part, now); view?.struck(b, part)
+                ring(part)
             }
-            else -> {
-                s?.strike(b, part, now); view?.struck(b, part, false)
-            }
+            else -> ring(part, false)
         }
         version++
     }
@@ -389,6 +425,12 @@ object Game {
         if (j == Judge.MISS) combo = 0 else {
             combo++
             if (combo > bestCombo) bestCombo = combo
+            score += com.vrgames.bianzhong.core.Score.points(j, combo)
+            if (com.vrgames.bianzhong.core.Score.milestone(combo)) {
+                view?.comboBurst()
+                sound?.play(Sfx.QING, QING_AT)
+                say("${combo} 连击！得分 ×${com.vrgames.bianzhong.core.Score.multiplier(combo)}")
+            }
         }
     }
 
@@ -412,7 +454,7 @@ object Game {
                 say("提示：发绿光的这口钟，应该挂到从左数第 ${r.slots[j] + 1} 个位置。")
             }
             Phase.TUTORIAL -> tutorial?.current?.let { say("提示：${it.say}") }
-            else -> say("跟着光点：金色敲正面，蓝色敲侧面，白圈是止音。")
+            else -> say("跟着光点：金色用右手敲正鼓，蓝色用左手敲侧鼓，白圈是止音。")
         }
         version++
     }
@@ -426,10 +468,111 @@ object Game {
 
     // ---- Frame ----
 
+    // ---- v0.5.0: remote mallets (device feedback on 0.4.1) ------------------------------------------------------------
+    /** Each hand's mallet: no hand, calibrating, ready, frozen (set by the stage when it changes). */
+    var malletL by mutableStateOf(RemoteMallet.Status.NO_HAND)
+    var malletR by mutableStateOf(RemoteMallet.Status.NO_HAND)
+    /** 「演奏时木槌自动跟谱」: in songs the mallets wait at the next note's bell (saved; off by default). */
+    var malletFollow by mutableStateOf(false); private set
+    /** Mallet strikes ever landed (saved): the 「举起双手」 card shows at every level until [GUIDE_UNTIL]. */
+    var malletStrikes = 0; private set
+    /** The 「举起双手」 card (PANEL_HANDS) is up. */
+    var handsGuide by mutableStateOf(false); private set
+    private var handsGuideAt = 0L
+    private var guideStruck = false
+    private var malletsSpoken = false
+    private val introSpoken = HashSet<String>()
+    private val MALLET_PHASES = setOf(Phase.TUTORIAL, Phase.PRACTICE, Phase.RESTORE, Phase.COUNTIN, Phase.SONG, Phase.FREE)
+
+    /** The mallets show and strike only while the player plays (not on cards, results, the exhibit, or playing by itself). */
+    val malletsShown: Boolean get() = phase in MALLET_PHASES && auto.isEmpty()
+
+    fun toggleMalletFollow() {
+        malletFollow = !malletFollow
+        prefs?.edit()?.putBoolean("mallet_follow", malletFollow)?.apply()
+        Log.i(TAG, "mallet follow ${if (malletFollow) "on" else "off"}")
+        version++
+    }
+
+    /** A remote mallet's strike sounded (after the gate): counted, saved, and the guide card may go. */
+    fun malletLanded() {
+        malletStrikes++
+        guideStruck = true
+        prefs?.edit()?.putInt("mallet_strikes", malletStrikes)?.apply()
+    }
+
+    private fun showHandsGuide() {
+        if (malletStrikes >= GUIDE_UNTIL) return
+        handsGuide = true
+        handsGuideAt = SystemClock.uptimeMillis()
+        guideStruck = false
+        Log.i(TAG, "hands guide shown in $phase (mallet strikes so far $malletStrikes)")
+        // The line once per launch when the card first shows, never over the count-in.
+        if (!malletsSpoken && phase != Phase.COUNTIN) {
+            malletsSpoken = true
+            speak("mallets")
+        }
+    }
+
+    /** A song's intro card: the mallets' line, while the player still needs it (once per song per launch). */
+    private fun introVoice(id: String) {
+        if (malletStrikes >= GUIDE_UNTIL || !introSpoken.add(id)) return
+        malletsSpoken = true
+        speak("mallets")
+    }
+
+    /** Debug (`guide pin|off`): the card stays up whatever the count (for a screenshot), or goes. */
+    private var guidePinned = false
+    fun debugGuide(pin: Boolean) {
+        guidePinned = pin
+        handsGuide = pin
+        handsGuideAt = SystemClock.uptimeMillis()
+        Log.i(TAG, "hands guide ${if (pin) "pinned up" else "let go"} in $phase")
+    }
+
+    private fun guideTick(now: Long) {
+        if (!handsGuide || guidePinned) return
+        val ready = malletL == RemoteMallet.Status.READY && malletR == RemoteMallet.Status.READY
+        val why = when {
+            ready && guideStruck -> "both hands ready and a mallet struck"
+            // Not before the card's own voice line (about 11 s) has finished.
+            now - handsGuideAt > GUIDE_MS && speaking != "mallets" -> "10 s up"
+            phase == Phase.SONG -> "the performance started"
+            phase !in MALLET_PHASES -> "left the level ($phase)"
+            else -> return
+        }
+        handsGuide = false
+        Log.i(TAG, "hands guide hidden: $why")
+    }
+
+    /** The bell the player is expected to strike now (the lesson's, the practice's, a song note within 1.2 s), or null. */
+    fun expectedBell(): Int? = when (phase) {
+        Phase.TUTORIAL -> tutorial?.current?.bell?.id
+        Phase.PRACTICE -> practice?.wanted
+        Phase.COUNTIN, Phase.SONG -> nextNote(EXPECT_S)?.bell?.id
+        else -> null
+    }
+
+    /** With 「木槌自动跟谱」 on, in a song: the next note's bell (the mallets wait there). */
+    fun followBell(): Int? = if (malletFollow && (phase == Phase.COUNTIN || phase == Phase.SONG)) nextNote(null)?.bell?.id else null
+
+    private fun nextNote(within: Double?): Note? {
+        val p = perf ?: return null
+        val t = (SystemClock.uptimeMillis() - songStart) / 1000.0
+        for (i in p.notes.indices) {
+            if (p.judged[i] != null) continue
+            val n = p.notes[i]
+            if (n.time - t < -Performance.GOOD_S) continue
+            return if (within == null || n.time - t <= within) n else null
+        }
+        return null
+    }
+
     /** Advances the clock-driven parts (main thread, every frame). */
     fun tick() {
         val now = SystemClock.uptimeMillis()
         runAuto(now)
+        guideTick(now)
         if (phase != Phase.COUNTIN && phase != Phase.SONG) return
         val p = perf ?: return
         val s = song ?: return
@@ -473,6 +616,18 @@ object Game {
         resultStars = stars
         resultAccuracy = accuracy
         val l = level
+        // v0.4.0: a song's score, grade and best (only songs are scored).
+        if (perf != null && (phase == Phase.SONG || phase == Phase.COUNTIN)) {
+            val key = l?.id ?: "jingle"
+            resultScore = score
+            resultGrade = com.vrgames.bianzhong.core.Score.grade(accuracy)
+            val before = bestScores[key] ?: 0
+            newRecord = score > before && score > 0
+            if (newRecord) bestScores[key] = score
+            resultBest = maxOf(before, score)
+            prefs?.edit()?.putString("best_scores", bestScores.entries.joinToString(",") { "${it.key}:${it.value}" })?.apply()
+            Log.i(TAG, "score $score grade $resultGrade best $resultBest record=$newRecord combo=$bestCombo")
+        } else { resultScore = 0; resultGrade = "" }
         if (stars > 0) {
             if (l != null) progress.record(l.id, stars) else progress.record("jingle", stars)
             save()
@@ -535,6 +690,7 @@ object Game {
         song = null
         phase = Phase.FREE
         say("自由演奏：随便敲。点「录音」把一段演奏录下来，再点「回放」听。")
+        showHandsGuide()
         version++
     }
 
@@ -628,6 +784,10 @@ object Game {
         stopAuto()
         progress = Progress()
         save()
+        // v0.5.0: starting over shows the 「举起双手」 card again.
+        malletStrikes = 0
+        introSpoken.clear()
+        prefs?.edit()?.putInt("mallet_strikes", 0)?.apply()
         level = null
         song = null
         phase = Phase.CARD
@@ -657,6 +817,10 @@ object Game {
     }
 
     const val COUNT_BEATS = 4
+    /** v0.5.0: the guide card until this many mallet strikes; it hides after [GUIDE_MS]; a song note this near is expected. */
+    const val GUIDE_UNTIL = 3
+    const val GUIDE_MS = 10_000L
+    const val EXPECT_S = 1.2
     private val DRUM_AT = com.vrgames.bianzhong.core.Vec3(-1.7, 0.8, -0.3)
     private val QING_AT = com.vrgames.bianzhong.core.Vec3(1.7, 0.8, -0.3)
 

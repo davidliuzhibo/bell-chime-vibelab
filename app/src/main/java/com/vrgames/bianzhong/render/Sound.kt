@@ -58,19 +58,23 @@ class Sound(private val parent: Entity, private val view: HallView) {
 
     private fun key(b: Bell, p: Part) = "b${b.id}${p.name}"
 
-    private fun restart(key: String) {
+    private fun restart(key: String, volume: Float? = null) {
         if (!enabled) return
         val c = players[key] ?: return
         runCatching {
             if (c.isPlaying()) c.stop()
+            if (volume != null) c.setVolume(volume)
             c.seekTo(0)
             c.play()
         }
     }
 
-    /** Strikes [b] at [part]; the bell then counts as ringing for a while (it can be damped). */
-    fun strike(b: Bell, part: Part, now: Long) {
-        restart(key(b, part))
+    /**
+     * Strikes [b] at [part] at [volume] (v0.5.0: a remote mallet's swing speed; a pinch is full); the bell then counts as
+     * ringing for a while (it can be damped).
+     */
+    fun strike(b: Bell, part: Part, now: Long, volume: Float = 1f) {
+        restart(key(b, part), volume.coerceIn(0.2f, 1f))
         ringingUntil[b.id] = now + RING_MS
     }
 

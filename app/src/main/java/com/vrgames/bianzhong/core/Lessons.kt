@@ -10,15 +10,15 @@ class Tutorial {
     val steps: List<Step> = run {
         fun b(n: String) = Rack.BELLS.first { it.main == Rack.midi(n) }
         listOf(
-            Step(b("C5"), Part.MIDDLE, false, "看着发亮的这口钟的正中间，捏一下：敲它的正面。"),
-            Step(b("A4"), Part.MIDDLE, false, "再敲这一口的正面。"),
+            Step(b("C5"), Part.MIDDLE, false, "看着发亮的这口钟，右手挥槌（或右手捏）：敲它的正面（正鼓）。"),
+            Step(b("A4"), Part.MIDDLE, false, "再用右手敲这一口的正面。"),
             Step(b("G4"), Part.MIDDLE, false, "这口钟的正面……"),
-            Step(b("G4"), Part.SIDE, false, "……再看着它的侧边（蓝色光点）捏一下：同一口钟，换了一个音！这就是“一钟双音”。"),
+            Step(b("G4"), Part.SIDE, false, "……再左手挥槌（或左手捏），敲它的侧面（侧鼓，蓝色光点）：同一口钟，换了一个音！这就是“一钟双音”。"),
             Step(b("E5"), Part.MIDDLE, false, "敲这一口。"),
-            Step(b("E5"), Part.MIDDLE, true, "它还在响：趁着余音，再捏它一下，就是用手掌按住，让声音停下（止音）。"),
+            Step(b("E5"), Part.MIDDLE, true, "它还在响：趁着余音，再挥槌（或捏）它一下，就是用手掌按住，让声音停下（止音）。"),
             Step(b("G4"), Part.MIDDLE, false, "最后，按顺序敲出五个音：宫……"),
             Step(b("A4"), Part.MIDDLE, false, "商……"),
-            Step(b("G4"), Part.SIDE, false, "角（G 钟的侧面）……"),
+            Step(b("G4"), Part.SIDE, false, "角（G 钟的侧面：左手）……"),
             Step(b("D5"), Part.MIDDLE, false, "徵……"),
             Step(b("E5"), Part.MIDDLE, false, "羽。"),
             Step(b("G5"), Part.MIDDLE, false, "再高一个八度的宫，收尾！"),
@@ -120,10 +120,10 @@ class Practice(private val lowBell: Int, private val highBell: Int) {
     }
 
     val say: String get() = when (step) {
-        Step.LISTEN_LEFT -> "小练习：只有两口钟。先捏发亮的左边这口，听它的音。金色柱子越高，音越高。"
-        Step.LISTEN_RIGHT -> "再捏右边这口。听：它比左边的低，金色柱子也矮。"
-        Step.PICK_LOW -> "规矩是从左到右由低到高，所以这两口要换位置。先捏矮柱子的这口，选中它。"
-        Step.PICK_HIGH -> "再捏另一口：两口钟就交换了位置。"
+        Step.LISTEN_LEFT -> "小练习：只有两口钟。先右手挥槌（或右手捏）敲发亮的左边这口，听它的音。金色柱子越高，音越高。"
+        Step.LISTEN_RIGHT -> "再敲右边这口。听：它比左边的低，金色柱子也矮。"
+        Step.PICK_LOW -> "规矩是从左到右由低到高，所以这两口要换位置。先敲矮柱子的这口，选中它。"
+        Step.PICK_HIGH -> "再敲另一口：两口钟就交换了位置。"
         Step.DONE -> "换好了，柱子一级比一级高！正式关一样做：听音、比较、两两交换。"
     }
 
@@ -150,10 +150,10 @@ object Levels {
     val CHAPTERS = listOf("第一章 · 认识编钟", "第二章 · 乐坊复原", "第三章 · 跟谱演奏", "第四章 · 乐师合奏", "第五章 · 大典")
 
     val ALL = listOf(
-        Level("tutorial", 0, "认识编钟", Kind.TUTORIAL, intro = "跟着亮光，学会敲正面、敲侧面和止音。"),
-        Level("restore", 1, "乐坊复原", Kind.RESTORE, intro = "先做一个两口钟的小练习。中层有五口钟挂乱了，它们长得一模一样。捏一下钟就能听它的音：把它们从左到右按从低到高换回去。"),
-        Level("twinkle", 2, "小星星", Kind.SONG, Songs.TWINKLE, intro = "光点落到哪口钟上，就在它落下的那一刻敲响。金色敲正面，蓝色敲侧面，白色的圈是止音。"),
-        Level("jasmine", 2, "茉莉花", Kind.SONG, Songs.JASMINE, intro = "这首里的“3”是 G 钟的侧面：同一口钟正面、侧面交替。"),
+        Level("tutorial", 0, "认识编钟", Kind.TUTORIAL, intro = "跟着亮光，学会右手敲正面、左手敲侧面，还有止音。"),
+        Level("restore", 1, "乐坊复原", Kind.RESTORE, intro = "先做一个两口钟的小练习。中层有五口钟挂乱了，它们长得一模一样。敲一下钟（挥木槌或捏）就能听它的音：把它们从左到右按从低到高换回去。"),
+        Level("twinkle", 2, "小星星", Kind.SONG, Songs.TWINKLE, intro = "光点落到哪口钟上，就在它落下的那一刻敲响。金色用右手敲正鼓，蓝色用左手敲侧鼓，白色的圈是止音。"),
+        Level("jasmine", 2, "茉莉花", Kind.SONG, Songs.JASMINE, intro = "这首里的“3”是 G 钟的侧面：同一口钟，右手正鼓、左手侧鼓交替。"),
         Level("farewell", 3, "送别", Kind.SONG, Songs.FAREWELL, musicians = true, intro = "鼓和磬的乐师来了。这首要用到下层的大钟，长音的结尾记得止音。"),
         Level("joy", 4, "大典 · 欢乐颂", Kind.SONG, Songs.JOY, musicians = true, intro = "大典开始！整首不能漏太多，长音结尾要止音。"),
     )

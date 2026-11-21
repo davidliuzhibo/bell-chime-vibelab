@@ -48,6 +48,32 @@ const val PANEL_RESULT = "result"
 const val PANEL_MENU = "menu"
 const val PANEL_NOTE = "note"
 const val PANEL_EXHIBIT = "exhibit"
+/** v0.5.0: the 「举起双手」 card in front at the start of a level, until the player has struck with a mallet. */
+const val PANEL_HANDS = "hands"
+
+/** v0.5.0: how the remote mallets are played (the card in front, the start card, the intro cards, the voice line). */
+const val MALLETS_LINE = "举起双手：两只手各控制一只木槌，朝钟挥下去就能敲响。左手敲侧鼓，右手敲正鼓。"
+const val MALLETS_SUB = "转头看向哪口钟，木槌就飞到哪口钟前；也可以看着钟捏合。"
+const val PINCH_LINE = "也可以看着钟捏合：右手捏敲正鼓，左手捏敲侧鼓。"
+private val Ink = Color(0xFF1B1408)
+private val InkRed = Color(0xFF7A1E0E)
+private val InkGreen = Color(0xFF14512E)
+
+private fun handState(s: com.vrgames.bianzhong.core.RemoteMallet.Status) = when (s) {
+    com.vrgames.bianzhong.core.RemoteMallet.Status.READY -> "✓ 就位"
+    com.vrgames.bianzhong.core.RemoteMallet.Status.CALIBRATING -> "… 校准中，先别动"
+    else -> "… 未检测到"
+}
+
+/** The HUD's line: each mallet's hand and which part it strikes. */
+private fun malletLine(): String {
+    fun short(s: com.vrgames.bianzhong.core.RemoteMallet.Status) = when (s) {
+        com.vrgames.bianzhong.core.RemoteMallet.Status.READY -> "✓"
+        com.vrgames.bianzhong.core.RemoteMallet.Status.CALIBRATING -> "…校准"
+        else -> "…举手"
+    }
+    return "木槌 左手${short(Game.malletL)} 右手${short(Game.malletR)}　右＝正鼓（金） 左＝侧鼓（蓝）"
+}
 
 val LabelInk = Color(0xFFF3EBDD)
 val Bronze = Color(0xFFE2B05A)
@@ -132,8 +158,10 @@ fun CardPanel(c: PhysicalLengthConverter) {
         Text("编钟乐坊", fontSize = c.sz(0.034f), color = Bronze)
         Text("你坐在一座先秦宫殿的乐堂里，一架编钟围在身边：上层小钟清脆，中层在眼前，下层大钟低沉。先把乱了的乐坊整理好，再为一场大典演奏。", fontSize = c.sz(0.016f), color = LabelInk)
         Text("怎么玩", fontSize = c.sz(0.018f), color = Jade)
+        // v0.5.0: the mallets first (players did not know they had them), then the pinch.
+        Text("· $MALLETS_LINE", fontSize = c.sz(0.017f), color = Bronze)
         Text(
-            "· 看着一口钟的正中间捏一下，敲它的正面；看着它的侧边捏一下，敲侧面：同一口钟，两个音。\n· 钟还在响的时候再捏它一下，就是止音。\n· 演奏时光点会落到要敲的钟上，在它落下的那一刻敲：金色正面，蓝色侧面，白圈止音。",
+            "· $PINCH_LINE\n· 同一口钟，正鼓和侧鼓是两个音。钟还在响的时候再敲它一下，就是止音。\n· 演奏时光点会落到要敲的钟上，在它落下的那一刻敲：金色正鼓，蓝色侧鼓，白圈止音。",
             fontSize = c.sz(0.015f), color = LabelInk,
         )
         if (pr.stars > 0) Text("已得 ${pr.stars} / ${pr.maxStars} 颗星。", fontSize = c.sz(0.014f), color = Jade)
@@ -157,9 +185,11 @@ fun IntroPanel(c: PhysicalLengthConverter) {
             Text(Levels.CHAPTERS[l.chapter], fontSize = c.sz(0.016f), color = Dim)
             Text(l.title, fontSize = c.sz(0.03f), color = Bronze)
             Text(l.intro, fontSize = c.sz(0.016f), color = LabelInk)
+            Text(MALLETS_LINE, fontSize = c.sz(0.015f), color = Jade)
         } else if (s != null) {
             Text("隐藏曲目", fontSize = c.sz(0.016f), color = Dim)
             Text(s.title, fontSize = c.sz(0.03f), color = Bronze)
+            Text(MALLETS_LINE, fontSize = c.sz(0.015f), color = Jade)
         }
         if (s != null) Text(s.about, fontSize = c.sz(0.014f), color = Dim)
         val best = l?.let { Game.progress.best[it.id] } ?: Game.progress.best["jingle"]
@@ -183,12 +213,14 @@ fun HudPanel(c: PhysicalLengthConverter, toggle: (String) -> Unit) {
                 val t = Game.tutorial ?: return@PanelBox
                 Text("认识编钟　第 ${(t.at + 1).coerceAtMost(t.steps.size)} / ${t.steps.size} 步", fontSize = c.sz(0.02f), color = Bronze)
                 Text("错了 ${t.mistakes} 次（不超过 1 次得三星）", fontSize = c.sz(0.014f), color = Dim)
+                Text(malletLine(), fontSize = c.sz(0.014f), color = LabelInk)
                 Row(horizontalArrangement = Arrangement.spacedBy(c.m(0.008f))) { CallToAction(c, "提示") { Game.hint() } }
             }
             Game.Phase.RESTORE -> {
                 val r = Game.restore ?: return@PanelBox
                 Text("乐坊复原　换了 ${r.swaps} 次", fontSize = c.sz(0.02f), color = Bronze)
                 Text("最少 ${r.fewest} 次就能换好；不超过 ${r.fewest + 1} 次、不用提示得三星。", fontSize = c.sz(0.014f), color = Dim)
+                Text(malletLine(), fontSize = c.sz(0.014f), color = LabelInk)
                 Row(horizontalArrangement = Arrangement.spacedBy(c.m(0.008f))) {
                     CallToAction(c, "听示范（正确顺序）") { Game.demoScale() }
                     Pill(c, "提示", Bronze) { Game.hint() }
@@ -205,9 +237,16 @@ fun HudPanel(c: PhysicalLengthConverter, toggle: (String) -> Unit) {
                 }
                 if (p != null) {
                     val played = p.judged.count { it != null }
-                    Text("连击 ${Game.combo}　已奏 $played / ${p.notes.size}　准确 ${(p.accuracy() * 100).toInt()}%", fontSize = c.sz(0.015f), color = LabelInk)
+                    // v0.4.0: the score and the combo's multiplier, large enough to see while playing.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("得分 ${Game.score}", fontSize = c.sz(0.022f), color = Bronze)
+                        Spacer(Modifier.width(c.m(0.02f)))
+                        Text("连击 ${Game.combo}" + if (Game.combo >= 10) "（×${com.vrgames.bianzhong.core.Score.multiplier(Game.combo)}）" else "", fontSize = c.sz(0.02f), color = if (Game.combo >= 10) Jade else LabelInk)
+                    }
+                    Text("已奏 $played / ${p.notes.size}　准确 ${(p.accuracy() * 100).toInt()}%", fontSize = c.sz(0.014f), color = LabelInk)
                 }
-                Text("金色敲正面　蓝色敲侧面　白圈止音", fontSize = c.sz(0.013f), color = Dim)
+                // v0.5.0: each mallet's state and which hand strikes which part.
+                Text(malletLine() + "　白圈止音", fontSize = c.sz(0.014f), color = LabelInk)
             }
             Game.Phase.SHOW -> {
                 Text("自动演奏中……", fontSize = c.sz(0.02f), color = Bronze)
@@ -254,6 +293,12 @@ fun ResultPanel(c: PhysicalLengthConverter, toggle: (String) -> Unit) {
                 fontSize = c.sz(0.014f), color = LabelInk,
             )
             if (Game.resultStars in 1..2) Text("三星要 ${(Performance.THREE * 100).toInt()}% 以上。", fontSize = c.sz(0.013f), color = Dim)
+            // v0.4.0: the run's score and grade, and the song's best.
+            if (Game.resultGrade.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("评级 ${Game.resultGrade}", fontSize = c.sz(0.03f), color = if (Game.resultGrade == "S") Jade else Bronze)
+                Spacer(Modifier.width(c.m(0.02f)))
+                Text("得分 ${Game.resultScore}　" + if (Game.newRecord) "新纪录！" else "最高 ${Game.resultBest}", fontSize = c.sz(0.018f), color = if (Game.newRecord) Jade else LabelInk)
+            }
         }
         val t = Game.trophies
         if (t > Game.trophiesBefore) {
@@ -277,6 +322,32 @@ fun ResultPanel(c: PhysicalLengthConverter, toggle: (String) -> Unit) {
             if (pr.gold) Pill(c, "大典演出", Bronze) { Game.grandShow() }
             Pill(c, "自由演奏", Jade) { Game.free() }
             Pill(c, "认识三种编钟", Bronze) { Game.openExhibit() }
+        }
+    }
+}
+
+/**
+ * v0.5.0 (device feedback: players did not realise they held mallets, nor where they were): bright, in front, 8 cm
+ * under the eyes at every level's start, until the player has struck with a mallet: how the mallets are played, and
+ * each hand's state live.
+ */
+@Composable
+fun HandsPanel(c: PhysicalLengthConverter) {
+    if (!Game.handsGuide) return
+    val shape = RoundedCornerShape(c.m(0.016f))
+    Column(
+        Modifier.width(c.m(0.5f)).clip(shape).background(Bronze).border(c.m(0.003f), Color(0xFFFFF1C9), shape).padding(c.m(0.018f)),
+        verticalArrangement = Arrangement.spacedBy(c.m(0.008f)),
+    ) {
+        Text(MALLETS_LINE, fontSize = c.sz(0.026f), color = Ink)
+        Text(MALLETS_SUB, fontSize = c.sz(0.018f), color = Ink)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val l = Game.malletL
+            val r = Game.malletR
+            val ok = com.vrgames.bianzhong.core.RemoteMallet.Status.READY
+            Text("左手 ${handState(l)}", fontSize = c.sz(0.02f), color = if (l == ok) InkGreen else InkRed)
+            Text("　/　", fontSize = c.sz(0.02f), color = Ink)
+            Text("右手 ${handState(r)}", fontSize = c.sz(0.02f), color = if (r == ok) InkGreen else InkRed)
         }
     }
 }
@@ -307,6 +378,7 @@ fun MenuPanel(c: PhysicalLengthConverter, toggle: (String) -> Unit, faceMe: () -
             Pill(c, "总是偏晚 −20") { Game.calibrate(-20) }
             Pill(c, "总是偏早 +20") { Game.calibrate(20) }
         }
+        Pill(c, if (Game.malletFollow) "演奏时木槌自动跟谱：开" else "演奏时木槌自动跟谱：关", if (Game.malletFollow) Jade else Dim) { Game.toggleMalletFollow() }
         Pill(c, "把编钟转到我正前方") { faceMe() }
         Pill(c, if (Game.musicOn) "背景声：开" else "背景声：关") { Game.toggleMusic() }
         RestartPill(c)

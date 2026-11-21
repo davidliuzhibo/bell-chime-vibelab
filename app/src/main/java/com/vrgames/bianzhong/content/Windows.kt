@@ -39,6 +39,7 @@ private val CardBg = Color(0x26F3EBDD)
 /** 乐谱: the chapters and their stars (pick one to play), the score of the current tune, the trophies. */
 @Composable
 fun ScoreWindow() {
+    com.vrgames.bianzhong.platform.AppExit.CloseWithStage(SCORE_ID)
     @Suppress("UNUSED_VARIABLE") val v = Game.version
     val pr = Game.progress
     val context = LocalContext.current
@@ -116,6 +117,7 @@ private fun Trophy(name: String, rule: String, got: Boolean, reward: String) {
 /** 编钟图鉴: true notes on the Marquis Yi of Zeng's bells and how bells work. */
 @Composable
 fun GuideWindow() {
+    com.vrgames.bianzhong.platform.AppExit.CloseWithStage(GUIDE_ID)
     Column(
         Modifier.fillMaxSize().background(WindowBg).padding(28.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
