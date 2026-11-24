@@ -55,11 +55,21 @@ const val PANEL_HANDS = "hands"
 const val MALLETS_LINE = "举起双手：两只手各控制一只木槌，朝钟挥下去就能敲响。左手敲侧鼓，右手敲正鼓。"
 const val MALLETS_SUB = "转头看向哪口钟，木槌就飞到哪口钟前；也可以看着钟捏合。"
 const val PINCH_LINE = "也可以看着钟捏合：右手捏敲正鼓，左手捏敲侧鼓。"
+/** v0.6.0: the same for the near rack, struck with mallets held in the hands. */
+const val NEAR_LINE = "双手握拳，就拿起了两把木槌。朝面前的钟挥下去就能敲响：敲钟面中间是正鼓，敲两边是侧鼓。"
+const val NEAR_SUB = "钟架就在面前，手臂不用伸直，手腕一甩就够；挥得越快越响。远近不合适，菜单里可以调。"
+const val NEAR_OTHER = "菜单里也可以换回「乐堂大钟架」：转头选钟、隔空挥槌或看着钟捏合。"
+
+/** The mallets' line for the rack played. */
+fun malletsLine() = if (Game.nearRack) NEAR_LINE else MALLETS_LINE
 private val Ink = Color(0xFF1B1408)
 private val InkRed = Color(0xFF7A1E0E)
 private val InkGreen = Color(0xFF14512E)
 
-private fun handState(s: com.vrgames.bianzhong.core.RemoteMallet.Status) = when (s) {
+private fun handState(s: com.vrgames.bianzhong.core.RemoteMallet.Status) = if (Game.nearRack) when (s) {
+    com.vrgames.bianzhong.core.RemoteMallet.Status.READY -> "✓ 拿着木槌"
+    else -> "… 把手举到面前"
+} else when (s) {
     com.vrgames.bianzhong.core.RemoteMallet.Status.READY -> "✓ 就位"
     com.vrgames.bianzhong.core.RemoteMallet.Status.CALIBRATING -> "… 校准中，先别动"
     else -> "… 未检测到"
@@ -72,6 +82,7 @@ private fun malletLine(): String {
         com.vrgames.bianzhong.core.RemoteMallet.Status.CALIBRATING -> "…校准"
         else -> "…举手"
     }
+    if (Game.nearRack) return "木槌 左手${if (Game.malletL == com.vrgames.bianzhong.core.RemoteMallet.Status.READY) "✓" else "…举手"} 右手${if (Game.malletR == com.vrgames.bianzhong.core.RemoteMallet.Status.READY) "✓" else "…举手"}　敲中间＝正鼓（金） 敲边上＝侧鼓（蓝）"
     return "木槌 左手${short(Game.malletL)} 右手${short(Game.malletR)}　右＝正鼓（金） 左＝侧鼓（蓝）"
 }
 
@@ -159,9 +170,9 @@ fun CardPanel(c: PhysicalLengthConverter) {
         Text("你坐在一座先秦宫殿的乐堂里，一架编钟围在身边：上层小钟清脆，中层在眼前，下层大钟低沉。先把乱了的乐坊整理好，再为一场大典演奏。", fontSize = c.sz(0.016f), color = LabelInk)
         Text("怎么玩", fontSize = c.sz(0.018f), color = Jade)
         // v0.5.0: the mallets first (players did not know they had them), then the pinch.
-        Text("· $MALLETS_LINE", fontSize = c.sz(0.017f), color = Bronze)
+        Text("· ${malletsLine()}", fontSize = c.sz(0.017f), color = Bronze)
         Text(
-            "· $PINCH_LINE\n· 同一口钟，正鼓和侧鼓是两个音。钟还在响的时候再敲它一下，就是止音。\n· 演奏时光点会落到要敲的钟上，在它落下的那一刻敲：金色正鼓，蓝色侧鼓，白圈止音。",
+            "· ${if (Game.nearRack) NEAR_OTHER else PINCH_LINE}\n· 同一口钟，正鼓和侧鼓是两个音。钟还在响的时候再敲它一下，就是止音。\n· 演奏时光点会落到要敲的钟上，在它落下的那一刻敲：金色正鼓，蓝色侧鼓，白圈止音。",
             fontSize = c.sz(0.015f), color = LabelInk,
         )
         if (pr.stars > 0) Text("已得 ${pr.stars} / ${pr.maxStars} 颗星。", fontSize = c.sz(0.014f), color = Jade)
@@ -184,12 +195,12 @@ fun IntroPanel(c: PhysicalLengthConverter) {
         if (l != null) {
             Text(Levels.CHAPTERS[l.chapter], fontSize = c.sz(0.016f), color = Dim)
             Text(l.title, fontSize = c.sz(0.03f), color = Bronze)
-            Text(l.intro, fontSize = c.sz(0.016f), color = LabelInk)
-            Text(MALLETS_LINE, fontSize = c.sz(0.015f), color = Jade)
+            Text(com.vrgames.bianzhong.core.Words.t(l.intro, Game.nearRack), fontSize = c.sz(0.016f), color = LabelInk)
+            Text(malletsLine(), fontSize = c.sz(0.015f), color = Jade)
         } else if (s != null) {
             Text("隐藏曲目", fontSize = c.sz(0.016f), color = Dim)
             Text(s.title, fontSize = c.sz(0.03f), color = Bronze)
-            Text(MALLETS_LINE, fontSize = c.sz(0.015f), color = Jade)
+            Text(malletsLine(), fontSize = c.sz(0.015f), color = Jade)
         }
         if (s != null) Text(s.about, fontSize = c.sz(0.014f), color = Dim)
         val best = l?.let { Game.progress.best[it.id] } ?: Game.progress.best["jingle"]
@@ -339,8 +350,8 @@ fun HandsPanel(c: PhysicalLengthConverter) {
         Modifier.width(c.m(0.5f)).clip(shape).background(Bronze).border(c.m(0.003f), Color(0xFFFFF1C9), shape).padding(c.m(0.018f)),
         verticalArrangement = Arrangement.spacedBy(c.m(0.008f)),
     ) {
-        Text(MALLETS_LINE, fontSize = c.sz(0.026f), color = Ink)
-        Text(MALLETS_SUB, fontSize = c.sz(0.018f), color = Ink)
+        Text(malletsLine(), fontSize = c.sz(0.026f), color = Ink)
+        Text(if (Game.nearRack) NEAR_SUB else MALLETS_SUB, fontSize = c.sz(0.018f), color = Ink)
         Row(verticalAlignment = Alignment.CenterVertically) {
             val l = Game.malletL
             val r = Game.malletR
@@ -378,7 +389,16 @@ fun MenuPanel(c: PhysicalLengthConverter, toggle: (String) -> Unit, faceMe: () -
             Pill(c, "总是偏晚 −20") { Game.calibrate(-20) }
             Pill(c, "总是偏早 +20") { Game.calibrate(20) }
         }
-        Pill(c, if (Game.malletFollow) "演奏时木槌自动跟谱：开" else "演奏时木槌自动跟谱：关", if (Game.malletFollow) Jade else Dim) { Game.toggleMalletFollow() }
+        // v0.6.0: the rack played; the near one's distance; the remote mallets' follow only on the hall's.
+        Pill(c, if (Game.nearRack) "钟架：面前的小钟架（手拿木槌）" else "钟架：乐堂大钟架（隔空木槌）", Jade) { Game.toggleNearRack() }
+        if (Game.nearRack) {
+            val cm = Math.round(Game.nearShiftM * 100).toInt()
+            Text("小钟架远近 ${if (cm > 0) "远 $cm 厘米" else if (cm < 0) "近 ${-cm} 厘米" else "标准"}", fontSize = c.sz(0.013f), color = LabelInk)
+            Row(horizontalArrangement = Arrangement.spacedBy(c.m(0.005f))) {
+                Pill(c, "近一点") { Game.moveNearRack(-1) }
+                Pill(c, "远一点") { Game.moveNearRack(1) }
+            }
+        } else Pill(c, if (Game.malletFollow) "演奏时木槌自动跟谱：开" else "演奏时木槌自动跟谱：关", if (Game.malletFollow) Jade else Dim) { Game.toggleMalletFollow() }
         Pill(c, "把编钟转到我正前方") { faceMe() }
         Pill(c, if (Game.musicOn) "背景声：开" else "背景声：关") { Game.toggleMusic() }
         RestartPill(c)

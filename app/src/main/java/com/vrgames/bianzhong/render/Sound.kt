@@ -44,6 +44,11 @@ class Sound(private val parent: Entity, private val view: HallView) {
         for (s in Sfx.entries) prepare(s.name, s.file, s.volume)
     }
 
+    /** v0.6.0: every bell's tones moved to where it hangs on the played rack (the near one, or the hall's). */
+    fun relocate() {
+        for (b in Rack.BELLS) for (p in Part.entries) emitters[key(b, p)]?.setPos(view.strikePoint(b, p))
+    }
+
     private fun prepare(key: String, file: String, volume: Float): Entity? = runCatching {
         val res = AudioResource.load(file, "asset://audio/$file.wav", LoadType.FROM_ASSETS)
         val e = Entity()

@@ -36,10 +36,16 @@ import com.pico.spatial.tracking.hand.HandTrackingProvider
 import com.vrgames.bianzhong.core.EyeHeight
 import com.vrgames.bianzhong.core.HandJudge
 import com.vrgames.bianzhong.core.HitGate
+import com.vrgames.bianzhong.core.HandleFilter
+import com.vrgames.bianzhong.core.HeldMallet
+import com.vrgames.bianzhong.core.MalletHold
+import com.vrgames.bianzhong.core.NearStrike
+import com.vrgames.bianzhong.core.RenderOffset
 import com.vrgames.bianzhong.core.RemoteMallet
 import com.vrgames.bianzhong.core.RemoteMallets
 import com.vrgames.bianzhong.core.Vec3
 import com.vrgames.bianzhong.render.MalletView
+import com.vrgames.bianzhong.render.HeldMalletView
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.content.SpatialViewAttachments
 import com.pico.spatial.ui.foundation.content.toColor4
@@ -86,6 +92,9 @@ fun HallStage() {
     val remote = remember { RemoteMallets() }
     // One stroke when a mallet and a pinch strike the same bell together.
     val gate = remember { HitGate() }
+    // v0.6.0: the near rack's strokes, struck with mallets held in the hands.
+    val nearStrike = remember { NearStrike() }
+    val nearHands = remember { NearHands() }
     val fakes = remember { RemoteFakes() }
     val gone = remember { booleanArrayOf(false) }
     // v0.4.1: which hand pinched a bell (left 侧鼓, right 正鼓), told by the pinch event's own hand position.
@@ -124,7 +133,15 @@ fun HallStage() {
             }
         }
         AutoPilot.replaceHook = { z -> seat.remeasure(z) }
+        AutoPilot.nhandHook = { spec -> nearHands.debugHand(spec) }
+        AutoPilot.nswingHook = { spec ->
+            val hits = ArrayList<NearStrike.Event.Hit>()
+            synchronized(nearStrike) { nearHands.debugSwing(spec, nearStrike) { hits += it } }
+            for (h in hits) if (Game.malletsShown) heldHit(h, gate, nearHands) else Log.i(INPUT_TAG, "held mallet swing ignored: mallets are put away in ${Game.phase}")
+        }
         onDispose {
+            AutoPilot.nhandHook = null
+            AutoPilot.nswingHook = null
             gone[0] = true
             AutoPilot.handHook = null
             AutoPilot.handPinchHook = null
@@ -280,6 +297,10 @@ fun HallStage() {
             attach(v, attachments, panels)
             Game.view = v
             val mallets = MalletView(v.root, tex)
+            v.setNearMode(Game.nearRack)
+            nearHands.view = HeldMalletView(v.nearRoot)
+            var nearPanelKey = ""
+            var nearPlacements = seat.placements
             Game.sound = Sound(v.root, v).also { it.load() }
             val started = runCatching { hands.start() }
             Log.i(INPUT_TAG, "hand tracking ${started.getOrNull() ?: started.exceptionOrNull()?.message}")
@@ -307,12 +328,43 @@ fun HallStage() {
                 val eyeHall = pose?.position?.takeIf { EyeHeight.valid(it.x, it.y, it.z) }?.let { seat.toLocal(it) }
                 val fwdHall = if (eyeHall == null) null else pose?.rotation?.let { seat.dirToLocal(it.rotateVector(Vector3(0f, 0f, -1f))) }
                 val shown = Game.malletsShown
+                // v0.6.0: the near rack hangs at minus the headset's render offset (core/RenderOffset), in the hall's frame,
+                // pushed back by the player's 远一点/近一点; so it is seen where its numbers say and the hands meet it there.
+                val nearMode = Game.nearRack
+                val off = seat.dirToLocal(Vector3(RenderOffset.ROOM.x.toFloat(), RenderOffset.ROOM.y.toFloat(), RenderOffset.ROOM.z.toFloat()))
+                val shift = Vec3(0.0, 0.0, -Game.nearShiftM)
+                val nearAt = shift - off
+                if (v.nearMode != nearMode) {
+                    v.setNearMode(nearMode)
+                    Game.sound?.relocate()
+                    nearStrike.reset(0); nearStrike.reset(1)
+                }
+                if (v.nearOffset.distanceTo(nearAt) > 0.002) {
+                    v.placeNear(nearAt)
+                    Game.sound?.relocate()
+                    Log.i(TAG, "near rack at ${HandJudge.fmt(nearAt)} (render offset in the hall ${HandJudge.fmt(off)}, distance setting ${"%.2f".format(Game.nearShiftM)} m)")
+                }
+                val nearVisible = Game.phase !in NEAR_HIDDEN
+                v.showNear(nearVisible)
+                val pk = "$nearMode|${HandJudge.fmt(nearAt)}|${panels.size}"
+                if (pk != nearPanelKey) { nearPanelKey = pk; nearPanels(panels, nearMode, nearAt) }
                 val outs = ArrayList<RemoteMallets.Outcome>()
                 val poses = arrayOfNulls<com.vrgames.bianzhong.core.MalletPose>(2)
                 val looks = arrayOfNulls<MalletView.Look>(2)
-                val eyeUsed: Vec3
                 val statuses = arrayOfNulls<RemoteMallet.Status>(2)
-                synchronized(remote) {
+                var eyeUsedOrNull: Vec3? = null
+                if (nearMode) synchronized(nearStrike) {
+                    // The held mallets: each tracked hand's mallet, its head fed to the stroke detector (core/NearStrike).
+                    nearStrike.spots = v.near.spots
+                    // The hall placed again: the hands' readings jump in its frame; that is no swing.
+                    if (seat.placements != nearPlacements) { nearPlacements = seat.placements; nearStrike.reset(0); nearStrike.reset(1) }
+                    for (k in 0..1) {
+                        val (st, hit) = nearHands.frame(k, t, hs[k], seat, shift, nearStrike, shown && nearVisible, dt)
+                        statuses[k] = st
+                        mallets.show(k, null, MalletView.Look(st, false), eyeHall ?: Vec3(0.0, 1.2, 0.0), t, false)
+                        if (hit != null) main.post { heldHit(hit, gate, nearHands) }
+                    }
+                } else synchronized(remote) {
                     remote.spots = v.spots
                     // The hall was placed again (turned to the player, or lifted to the measured eyes): the hands' readings
                     // jump in its frame, so both rests are taken again rather than read as a swing.
@@ -321,7 +373,7 @@ fun HallStage() {
                         outs += remote.recalibrate("the hall was placed again")
                     }
                     val eye = eyeHall ?: remote.eye
-                    eyeUsed = eye
+                    eyeUsedOrNull = eye
                     val fwd = fakes.aimDir(eye, remote) ?: fwdHall
                     remote.look(t, eye, fwd, Game.expectedBell(), Game.followBell())?.let { outs += it }
                     for (k in 0..1) {
@@ -338,7 +390,10 @@ fun HallStage() {
                     statuses[0]?.let { if (Game.malletL != it) Game.malletL = it }
                     statuses[1]?.let { if (Game.malletR != it) Game.malletR = it }
                 }
-                for (k in 0..1) mallets.show(k, poses[k], looks[k]!!, eyeUsed, t, shown)
+                if (!nearMode) {
+                    nearHands.hide()
+                    for (k in 0..1) mallets.show(k, poses[k], looks[k]!!, eyeUsedOrNull ?: Vec3(0.0, 1.2, 0.0), t, shown)
+                }
                 for (o in outs) when (o) {
                     is RemoteMallets.Outcome.Hit -> if (shown) main.post { malletHit(o, gate) }
                         else Log.i(INPUT_TAG, "mallet ${side(o.hand)} swing at bell ${o.bell} ignored: mallets are put away in ${Game.phase}")
@@ -516,6 +571,172 @@ private const val TAG = "BellStage"
 private const val SEAT_EYE = 1.2f
 /** Every pinch the stage sees (kept in release builds, for on-device reports). */
 private const val INPUT_TAG = "BellInput"
+/** v0.6.0: the near rack goes while a card stands where it hangs (and in the exhibit). */
+private val NEAR_HIDDEN = setOf(Game.Phase.CARD, Game.Phase.INTRO, Game.Phase.RESULT, Game.Phase.EXHIBIT)
+
+/**
+ * v0.6.0: with the near rack, the panels that stood low in front (the HUD, free play's, the 「举起双手」 card) would hang in
+ * its bells and in the mallets' way: they go above it, tilted to the eyes (true places, hall frame, + where the near
+ * rack's frame sits). Back where they were with the hall's rack.
+ */
+private val NEAR_PANELS = mapOf(
+    PANEL_HUD to (Vec3(0.0, 1.40, -0.72) to 12f),
+    PANEL_FREE to (Vec3(0.0, 1.36, -0.72) to 12f),
+    PANEL_HANDS to (Vec3(0.0, 1.40, -0.63) to 12f),
+)
+private val panelHomes = HashMap<String, Pair<Vector3, EulerAngles>>()
+
+private fun nearPanels(panels: HashMap<String, Entity>, near: Boolean, at: Vec3) {
+    for ((id, place) in NEAR_PANELS) {
+        val e = panels[id] ?: continue
+        val tr = e.transform()
+        val home = panelHomes.getOrPut(id) { Vector3(tr.position.x, tr.position.y, tr.position.z) to tr.eulerAngles }
+        if (near) {
+            val p = place.first + at
+            e.setPos(Vector3(p.x.toFloat(), p.y.toFloat(), p.z.toFloat()))
+            tr.eulerAngles = EulerAngles(place.second, 0f, 0f)
+        } else {
+            e.setPos(home.first)
+            tr.eulerAngles = home.second
+        }
+    }
+}
+
+/** v0.6.0: a held mallet's stroke on the near rack (main thread): through the gate, then [Game.pinch] like any stroke. */
+private fun heldHit(h: NearStrike.Event.Hit, gate: HitGate, hands: NearHands) {
+    val at = (h.at * 1000).toLong()
+    if (!gate.pass(h.bell, at, HitGate.Source.MALLET)) {
+        Log.i(INPUT_TAG, "held mallet ${side(h.hand)} stroke on bell ${h.bell} dropped: struck within ${HitGate.WINDOW_MS} ms (one stroke)")
+        return
+    }
+    val vol = NearStrike.volume(h.speed)
+    Log.i(INPUT_TAG, "held mallet ${side(h.hand)} strikes near bell ${h.bell} ${h.part} at ${"%.2f".format(h.speed)} m/s, ${"%.1f".format(h.lateral * 100)} cm off the middle, volume ${"%.2f".format(vol)} at=$at")
+    Game.pinch(h.bell, h.part, at, HitGate.Source.MALLET, vol)
+    Game.malletLanded()
+    hands.view?.struck(h.hand)
+}
+
+/**
+ * v0.6.0: both hands' held mallets: the joints read in the near rack's frame (hall frame minus the distance setting:
+ * hands are where they truly are; the rack is drawn shifted by the render offset so it is too), the handle smoothed
+ * (core/HandleFilter), the head fed to the stroke detector on each new tracker reading. A hand whose readings stop
+ * changing for [FROZEN_S] is frozen: its mallet strikes nothing until they move again. Debug builds: a fake hand
+ * (`nhand`) and synthetic swings (`nswing`).
+ */
+private class NearHands {
+    var view: HeldMalletView? = null
+    private val filters = Array(2) { HandleFilter() }
+    private val lastPalm = arrayOfNulls<Vec3>(2)
+    private val changedAt = DoubleArray(2)
+    private val lastStatus = arrayOfNulls<RemoteMallet.Status>(2)
+    /** Debug: a fake hand's palm (hall frame) and whether it is a left hand. */
+    private val fakes = arrayOfNulls<Vec3>(2)
+    private var wiggle = 0
+    private var fedTo = DoubleArray(2)
+
+    fun hide() { for (k in 0..1) view?.show(k, null, false, 0.0) }
+
+    fun frame(k: Int, t: Double, pose: HandPose?, seat: Seat, shift: Vec3, strike: NearStrike, live: Boolean, dt: Double): Pair<RemoteMallet.Status, NearStrike.Event.Hit?> {
+        val hold = fakes[k]?.let { fakeHold(k, it, shift) } ?: pose?.let { readHold(k, it, seat, shift) }
+        val left = k == 0
+        if (hold == null) {
+            filters[k].reset()
+            lastPalm[k] = null
+            strike.feed(k, t, null)
+            view?.show(k, null, false, dt)
+            return status(k, RemoteMallet.Status.NO_HAND) to null
+        }
+        val palm = hold.grip
+        val prev = lastPalm[k]
+        val fresh = prev == null || prev.distanceTo(palm) > 1e-5
+        if (fresh) { lastPalm[k] = palm; changedAt[k] = t }
+        val frozen = t - changedAt[k] > FROZEN_S
+        val h = filters[k].filter(t, hold.handle)
+        val bar = (hold.bar - h * hold.bar.dot(h)).normalized().takeIf { it.length() > 0.5 } ?: hold.bar
+        val shown = MalletHold(hold.grip, h, bar, hold.grip + h * HeldMallet.LENGTH)
+        view?.show(k, shown, live, dt)
+        if (!live || frozen) {
+            strike.feed(k, t, null)
+            return status(k, if (frozen) RemoteMallet.Status.FROZEN else RemoteMallet.Status.READY) to null
+        }
+        var hit: NearStrike.Event.Hit? = null
+        if (fresh) when (val e = strike.feed(k, t, shown.head)) {
+            is NearStrike.Event.Hit -> hit = e
+            is NearStrike.Event.Touch -> Log.i(INPUT_TAG, "held mallet ${side(k)} touched near bell ${e.bell} too slowly (${"%.2f".format(e.speed)} < ${NearStrike.MIN_SPEED} m/s): silent")
+            null -> {}
+        }
+        return status(k, RemoteMallet.Status.READY) to hit
+    }
+
+    private fun status(k: Int, s: RemoteMallet.Status): RemoteMallet.Status {
+        if (lastStatus[k] != s) {
+            Log.i(INPUT_TAG, "held mallet ${side(k)}: ${lastStatus[k]} -> $s")
+            lastStatus[k] = s
+        }
+        return s
+    }
+
+    private fun readHold(k: Int, p: HandPose, seat: Seat, shift: Vec3): MalletHold? {
+        fun j(i: HandJoint.Index) = runCatching { p.joint(i)?.position }.getOrNull()?.let { seat.toLocal(it) - shift }
+        val palm = j(HandJoint.Index.PALM) ?: return null
+        val wrist = j(HandJoint.Index.WRIST) ?: return null
+        val index = j(HandJoint.Index.INDEX_PROXIMAL) ?: return null
+        val middle = j(HandJoint.Index.MIDDLE_PROXIMAL) ?: return null
+        val little = j(HandJoint.Index.LITTLE_PROXIMAL) ?: return null
+        return HeldMallet.hold(palm, wrist, index, middle, little, k == 0)
+    }
+
+    /** A fake hand at [palm] (hall frame), thumb up, fingers ahead and a little down. */
+    private fun fakeHold(k: Int, palm0: Vec3, shift: Vec3): MalletHold? {
+        val palm = palm0 - shift + Vec3(if (wiggle++ % 2 == 0) 0.0002 else -0.0002, 0.0, 0.0)
+        val f = Vec3(0.0, -0.35, -1.0).normalized()
+        val n = if (k == 0) Vec3(1.0, 0.0, 0.0) else Vec3(-1.0, 0.0, 0.0)
+        val a = if (k == 0) n.cross(f) else f.cross(n)
+        return HeldMallet.hold(palm, palm - f * 0.07, palm + f * 0.035 + a * 0.035, palm + f * 0.04, palm + f * 0.03 - a * 0.04, k == 0)
+    }
+
+    /** Debug `nhand --es id "L|R,x,y,z|off"`: a fake hand at x, y, z from the eyes (hall frame: x right, y up, z back). */
+    fun debugHand(spec: String) {
+        val p = spec.split(",").map { it.trim() }
+        if (p[0] == "off") { fakes.fill(null); Log.i(AutoPilot.TAG, "nhand fakes off"); return }
+        val k = if (p[0].uppercase() == "L") 0 else 1
+        if (p.getOrNull(1) == "off" || p.size < 4) { fakes[k] = null; Log.i(AutoPilot.TAG, "nhand ${side(k)} off"); return }
+        fakes[k] = Vec3(p[1].toDouble(), SEAT_EYE + p[2].toDouble(), p[3].toDouble())
+        Log.i(AutoPilot.TAG, "nhand ${side(k)} fake palm ${HandJudge.fmt(fakes[k]!!)} (hall frame)")
+    }
+
+    /**
+     * Debug `nswing --es id "L|R,bell,m|s[,speed]"`: hand L or R's mallet head driven into that near bell's face (its
+     * middle, or 0.7 of the way to its right edge) at speed m/s (0.8), from 12 cm in front to 3 cm through, in 5 ms
+     * steps, through the same detector as the tracker's readings; logs what it gave.
+     */
+    fun debugSwing(spec: String, strike: NearStrike, hit: (NearStrike.Event.Hit) -> Unit) {
+        val p = spec.split(",").map { it.trim() }
+        val k = if (p[0].uppercase() == "L") 0 else 1
+        val bell = p.getOrNull(1)?.toIntOrNull() ?: return
+        val side = p.getOrNull(2) == "s"
+        val speed = p.getOrNull(3)?.toDoubleOrNull() ?: 0.8
+        val s = strike.spots.firstOrNull { it.bell == bell } ?: return
+        val base = s.centre + s.right * (if (side) 0.7 * s.width / 2 else 0.0)
+        var t = maxOf(android.os.SystemClock.uptimeMillis() / 1000.0, fedTo[k] + 0.2)
+        strike.feed(k, t, null)
+        var d = 0.12
+        val got = ArrayList<NearStrike.Event>()
+        while (d > -0.03) {
+            strike.feed(k, t, base + s.facing * (d + HeldMallet.STRIKE_R))?.let { got += it }
+            t += 0.005
+            d -= speed * 0.005
+        }
+        strike.feed(k, t, null)
+        fedTo[k] = t
+        Log.i(AutoPilot.TAG, "nswing ${side(k)} bell $bell ${if (side) "side" else "middle"} at $speed m/s: ${got.joinToString { e -> when (e) { is NearStrike.Event.Hit -> "STRIKE bell ${e.bell} ${e.part} ${"%.2f".format(e.speed)} m/s"; is NearStrike.Event.Touch -> "touch bell ${e.bell} ${"%.2f".format(e.speed)} m/s" } }.ifEmpty { "nothing" }}")
+        got.filterIsInstance<NearStrike.Event.Hit>().forEach(hit)
+    }
+
+    companion object {
+        const val FROZEN_S = 0.25
+    }
+}
 
 private fun latestHands(hands: HandTrackingProvider): com.pico.spatial.tracking.hand.HandTrackingData? =
     runCatching { if (hands.state == DataProvider.State.STARTED) hands.latestData else null }.getOrNull()

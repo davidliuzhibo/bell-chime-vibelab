@@ -130,6 +130,8 @@ object Game {
             musicOn = p.getBoolean("music", true)
             calibMs = p.getInt("calib", 0)
             malletFollow = p.getBoolean("mallet_follow", false)
+            nearRack = p.getBoolean("near_rack", true)
+            nearStep = p.getInt("near_step", 0).coerceIn(-NEAR_STEPS, NEAR_STEPS)
             malletStrikes = p.getInt("mallet_strikes", 0)
             progress = Progress.load(p.getString("progress", null))
             p.getString("best_scores", "")!!.split(",").forEach { e -> val f = e.split(":"); if (f.size == 2) f[1].toIntOrNull()?.let { bestScores[f[0]] = it } }
@@ -144,7 +146,7 @@ object Game {
     val trophies get() = progress.let { if (it.gold) 3 else if (it.silver) 2 else if (it.bronze) 1 else 0 }
 
     fun say(text: String?) {
-        note = text
+        note = text?.let { com.vrgames.bianzhong.core.Words.t(it, nearRack) }
         noteVersion++
     }
 
@@ -390,7 +392,7 @@ object Game {
             Phase.SONG, Phase.COUNTIN -> {
                 val p = perf ?: return
                 val t = (at - songStart + calibMs) / 1000.0
-                when (val h = p.hit(t, b, part, partAssist)) {
+                when (val h = p.hit(t, b, part, partAssist, mallet = src == HitGate.Source.MALLET)) {
                     is Performance.Hit.Struck -> {
                         val played = p.notes[h.index].part
                         ring(played)
@@ -487,6 +489,32 @@ object Game {
     /** The mallets show and strike only while the player plays (not on cards, results, the exhibit, or playing by itself). */
     val malletsShown: Boolean get() = phase in MALLET_PHASES && auto.isEmpty()
 
+    // ---- v0.6.0: the near rack and the mallets held in the hands (PICO 1124: 「眼手交互对仿乐器演奏类应用来说不太方便」) ----
+    /** Which rack is played: the small one within reach, struck with held mallets (default), or the hall's (saved). */
+    var nearRack by mutableStateOf(true); private set
+    /** The near rack nearer (-) or further (+) than measured, in steps of [NEAR_STEP_M] (saved). */
+    var nearStep by mutableIntStateOf(0); private set
+    val nearShiftM: Double get() = nearStep * NEAR_STEP_M
+    /** The line that tells how the mallets work, for the rack played. */
+    val malletsClip: String get() = if (nearRack) "mallets_near" else "mallets"
+
+    fun toggleNearRack() {
+        nearRack = !nearRack
+        prefs?.edit()?.putBoolean("near_rack", nearRack)?.apply()
+        view?.setNearMode(nearRack)
+        sound?.relocate()
+        Log.i(TAG, "rack: ${if (nearRack) "near (held mallets)" else "hall (remote mallets and pinches)"}")
+        version++
+    }
+
+    /** The near rack further ([by] > 0) or nearer, within NEAR_STEPS steps either way. */
+    fun moveNearRack(by: Int) {
+        nearStep = (nearStep + by).coerceIn(-NEAR_STEPS, NEAR_STEPS)
+        prefs?.edit()?.putInt("near_step", nearStep)?.apply()
+        Log.i(TAG, "near rack step $nearStep (${"%.2f".format(nearShiftM)} m)")
+        version++
+    }
+
     fun toggleMalletFollow() {
         malletFollow = !malletFollow
         prefs?.edit()?.putBoolean("mallet_follow", malletFollow)?.apply()
@@ -510,7 +538,7 @@ object Game {
         // The line once per launch when the card first shows, never over the count-in.
         if (!malletsSpoken && phase != Phase.COUNTIN) {
             malletsSpoken = true
-            speak("mallets")
+            speak(malletsClip)
         }
     }
 
@@ -518,7 +546,7 @@ object Game {
     private fun introVoice(id: String) {
         if (malletStrikes >= GUIDE_UNTIL || !introSpoken.add(id)) return
         malletsSpoken = true
-        speak("mallets")
+        speak(malletsClip)
     }
 
     /** Debug (`guide pin|off`): the card stays up whatever the count (for a screenshot), or goes. */
@@ -536,7 +564,7 @@ object Game {
         val why = when {
             ready && guideStruck -> "both hands ready and a mallet struck"
             // Not before the card's own voice line (about 11 s) has finished.
-            now - handsGuideAt > GUIDE_MS && speaking != "mallets" -> "10 s up"
+            now - handsGuideAt > GUIDE_MS && speaking != malletsClip -> "10 s up"
             phase == Phase.SONG -> "the performance started"
             phase !in MALLET_PHASES -> "left the level ($phase)"
             else -> return
@@ -608,7 +636,7 @@ object Game {
         val p = perf ?: return emptyList<Note>() to 0.0
         if (phase != Phase.SONG && phase != Phase.COUNTIN) return emptyList<Note>() to 0.0
         val t = (SystemClock.uptimeMillis() - songStart) / 1000.0
-        return p.notes.filterIndexed { i, n -> p.judged[i] == null && n.time - t < HallView.LEAD && n.time - t > -0.3 }.take(8) to t
+        return p.notes.filterIndexed { i, n -> p.judged[i] == null && n.time - t < com.vrgames.bianzhong.render.RackView.LEAD && n.time - t > -0.3 }.take(8) to t
     }
 
     private fun finish(stars: Int, accuracy: Double) {
@@ -819,6 +847,9 @@ object Game {
     const val COUNT_BEATS = 4
     /** v0.5.0: the guide card until this many mallet strikes; it hides after [GUIDE_MS]; a song note this near is expected. */
     const val GUIDE_UNTIL = 3
+    /** The near rack's distance setting: steps of 4 cm, at most 3 either way. */
+    const val NEAR_STEP_M = 0.04
+    const val NEAR_STEPS = 3
     const val GUIDE_MS = 10_000L
     const val EXPECT_S = 1.2
     private val DRUM_AT = com.vrgames.bianzhong.core.Vec3(-1.7, 0.8, -0.3)

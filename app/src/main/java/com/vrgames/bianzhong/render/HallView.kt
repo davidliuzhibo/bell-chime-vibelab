@@ -24,6 +24,7 @@ import com.vrgames.bianzhong.core.BellKind
 import com.vrgames.bianzhong.core.Note
 import com.vrgames.bianzhong.core.Part
 import com.vrgames.bianzhong.core.Rack
+import com.vrgames.bianzhong.core.RackLayout
 import com.vrgames.bianzhong.core.Vec3
 import kotlin.math.cos
 import kotlin.math.exp
@@ -40,85 +41,51 @@ import kotlin.math.sin
  */
 class HallView(val models: Map<String, Entity>, private val tex: Map<String, TextureResource>) {
     val root = Entity()
+    /** The exhibit's pinch targets ("exhibit:<KIND>"); the racks keep their own. */
     private val hits = HashMap<Entity, String>()
     private val sphere = MeshResource.createSphere(1f).shared()
-    private val sparkle = Sparks("sparkle", 200, sphere, glow(color(1f, 0.82f, 0.45f, 1f)).shared()).also { root.addChild(it.entity) }
-    private val holders = HashMap<Int, Entity>()
-    private val swing = HashMap<Int, Double>()
-    private val shells = HashMap<Int, Entity>()
     private val iblSource = Entity().also { root.addChild(it) }
-    private var clock = 0.0
 
     private val lacquer = pbr(color(0.05f, 0.035f, 0.03f), roughness = 0.55f).shared()
     private val redTrim = pbr(color(0.62f, 0.1f, 0.07f), roughness = 0.4f).shared()
-    private val bronze = pbr(color(0.45f, 0.5f, 0.38f), metallic = 0.8f, roughness = 0.45f).shared()
     private val floorMat = pbr(color(0.18f, 0.11f, 0.07f), roughness = 0.6f).shared()
-    private val goldOrb = unlit(color(1f, 0.72f, 0.18f)).shared()
-    private val sideOrb = unlit(color(0.25f, 0.7f, 1f)).shared()
-    private val dampOrb = unlit(color(0.95f, 0.95f, 1f, 0.55f), com.pico.spatial.core.ecs.resource.BlendingMode.TRANSPARENT).shared()
-    private val haloMat = glow(color(1f, 0.85f, 0.45f, 0.25f)).shared()
-    private val targetMat = rim(color(1f, 0.8f, 0.35f, 0.9f)).shared()
-    private val sideTargetMat = rim(color(0.4f, 0.8f, 1f, 0.9f)).shared()
-    private val selectMat = rim(color(0.6f, 1f, 0.7f, 0.9f)).shared()
-    private val orbs = ArrayList<Entity>()
-    private val mallets = ArrayList<Pair<Entity, Double>>()
-    // v0.4.0: note trails and the gold rings of perfect strokes (a small pool; age < 0 = idle).
-    private val trails = ArrayList<List<Entity>>()
-    private val goldTrail = unlit(color(1f, 0.72f, 0.18f, 0.45f), com.pico.spatial.core.ecs.resource.BlendingMode.TRANSPARENT).shared()
-    private val sideTrail = unlit(color(0.25f, 0.7f, 1f, 0.45f), com.pico.spatial.core.ecs.resource.BlendingMode.TRANSPARENT).shared()
-    private val ringMat = unlit(color(1f, 0.85f, 0.35f, 0.8f), com.pico.spatial.core.ecs.resource.BlendingMode.TRANSPARENT).shared()
-    private val ringMesh = MeshResource.createTorus(1f, 0.9f).shared()
-    private val rings: MutableList<Pair<Entity, Double>> by lazy {
-        MutableList(4) { (model(ringMesh, ringMat).also { it.enabled = false; root.addChild(it) }) to -1.0 }
-    }
     private var drummer: Entity? = null
     private var chimer: Entity? = null
     private var drumBob = 0.0
     private var chimeBob = 0.0
-    private val uniform = HashSet<Int>()
-    private val pitchMat = unlit(color(1f, 0.78f, 0.25f)).shared()
-    private val studMat = unlit(color(0.75f, 0.58f, 0.25f)).shared()
-    private val sideStudMat = unlit(color(0.3f, 0.6f, 0.85f)).shared()
-    private val cube = MeshResource.createBox(Vector3(1f, 1f, 1f)).shared()
-    private val pitchBars = HashMap<Int, Entity>()
-    /** Small dots on each bell's middle and sides; hovering one lights it, so the aimed part is visible. */
-    private val studs = ArrayList<Entity>()
     private val exhibit = Entity().apply { enabled = false }
     private val exhibitBells = HashMap<BellKind, Entity>()
     private val exhibitRing = model(MeshResource.createTorus(1f, 0.97f), unlit(color(1f, 0.8f, 0.3f)).shared()).apply { enabled = false }
     private var exhibitSwing = HashMap<BellKind, Double>()
+    private var clock = 0.0
 
-    /** v0.5.0: which slot's place each bell hangs at now (the restore chapter's swaps); absent = its own. */
-    private val hungAt = HashMap<Int, Bell>()
-
+    /** The hall's big rack (the remote mallets' and pinches'). */
+    val hall: RackView
     /**
-     * v0.5.0: where every bell can be struck now, as it hangs (swapped, or at the look-alike size), for the remote
-     * mallets. Read from the frame callback: replaced whole, never changed in place.
+     * v0.6.0 (PICO 1124: 「眼手交互对仿乐器演奏类应用来说不太方便」): the small rack within the seat's reach, struck with
+     * mallets held in the hands. It hangs under [nearRoot], which the stage puts at minus the headset's render offset
+     * (core/RenderOffset), so it is seen where its numbers say and the hands can meet it.
      */
-    @Volatile var spots: List<com.vrgames.bianzhong.core.BellSpot> = com.vrgames.bianzhong.core.RackLayout.HOME
-        private set
+    val near: RackView
+    val nearRoot = Entity()
 
-    // (Declared before init: build() uses them.)
+    /** Which rack is played: the near one (default) or the hall's. */
+    var nearMode = true
+        private set
+    private var nearShown = true
+    private var nearAt = Vec3.ZERO
+
+    /** The played rack. */
+    val active: RackView get() = if (nearMode) near else hall
+
+    /** Where every bell of the hall's rack can be struck now (the remote mallets). */
+    val spots: List<com.vrgames.bianzhong.core.BellSpot> get() = hall.spots
+
     init {
+        hall = RackView(models, RackLayout.HALL, 1.0, false, ::receive)
+        near = RackView(models, RackLayout.NEAR, NEAR_FX, true, ::receive)
         build()
     }
-
-    // ---- Layout ----
-
-    /** Where bell [b] hangs: its top's middle (hall frame) and the yaw that turns its face to the player. */
-    fun anchor(b: Bell): Pair<Vec3, Double> = com.vrgames.bianzhong.core.RackLayout.anchor(b)
-
-    /** The point to strike on bell [b] at [part] (hall frame), for lights and sounds (the 侧鼓 light on the right side). */
-    fun strikePoint(b: Bell, part: Part): Vec3 {
-        val s = com.vrgames.bianzhong.core.RackLayout.spot(b, b, bellHeight(b))
-        return if (part == Part.MIDDLE) s.centre else s.rightSide
-    }
-
-    private fun respot() {
-        spots = Rack.BELLS.map { b -> com.vrgames.bianzhong.core.RackLayout.spot(b, hungAt[b.id] ?: b, bellHeight(b)) }
-    }
-
-    private fun bellHeight(b: Bell) = if (b.id in uniform) Rack.tierOf(1).first { it.slot == 4 }.height else b.height
 
     private fun build() {
         // Sky (the hall panorama) and floor.
@@ -140,19 +107,20 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
         // The rack's beams and posts are one baked model (tools/build_rack.py), a single draw call;
         // the bronze swordsmen hold the lowest beam at both ends.
         models["rack"]?.clone(Entity.CloneOptions(true, true))?.let { root.addChild(it) }
-        for (t in 0..2) {
-            val (r, spread, top) = TIERS[t]
-            if (t == 0) for (side in listOf(-1, 1)) {
-                val a = Math.toRadians(side * (spread + 8))
-                models["pillar"]?.clone(Entity.CloneOptions(true, true))?.let { man ->
-                    man.setScale(top.toFloat() + 0.06f)
-                    man.setPos(Vector3((r * sin(a)).toFloat(), 0f, (-r * cos(a)).toFloat()))
-                    man.transform().eulerAngles = EulerAngles(0f, -Math.toDegrees(a).toFloat(), 0f)
-                    root.addChild(man)
-                }
+        val (r, spread, top) = TIERS[0]
+        for (side in listOf(-1, 1)) {
+            val a = Math.toRadians(side * (spread + 8))
+            models["pillar"]?.clone(Entity.CloneOptions(true, true))?.let { man ->
+                man.setScale(top.toFloat() + 0.06f)
+                man.setPos(Vector3((r * sin(a)).toFloat(), 0f, (-r * cos(a)).toFloat()))
+                man.transform().eulerAngles = EulerAngles(0f, -Math.toDegrees(a).toFloat(), 0f)
+                root.addChild(man)
             }
-            for (b in Rack.tierOf(t)) buildBell(b)
         }
+        root.addChild(hall.root)
+        root.addChild(nearRoot)
+        nearRoot.addChild(near.root)
+        near.pinchable(false)
         // The musicians: a drummer on the left, a stone-chime player on the right.
         drummer = musician(-1)
         chimer = musician(1)
@@ -180,84 +148,56 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
         return e
     }
 
-    private fun buildBell(b: Bell) {
-        // The pitch bar hangs on the holder and is destroyed with it: forget it too, or the next show or clear would touch
-        // a destroyed entity (the crash after the restore level on the headset).
-        holders[b.id]?.let { old -> hits.keys.removeAll { hitOwnedBy(it, old) }; pitchBars.remove(b.id); old.destroy() }
-        val (top, yaw) = anchor(b)
-        val h = bellHeight(b).toFloat()
-        val w = h * WIDTH.toFloat()
-        hungAt.remove(b.id)
-        val holder = Entity().apply {
-            setPos(Vector3(top.x.toFloat(), top.y.toFloat(), top.z.toFloat()))
-            transform().eulerAngles = EulerAngles(0f, yaw.toFloat(), 0f)
-        }
-        // A short cord from the beam.
-        holder.addChild(model(MeshResource.createCylinder(0.05f, 0.006f), lacquer).apply { setPos(Vector3(0f, 0.01f, 0f)) })
-        val body = bellModel(b)
-        val swingRoot = Entity()
-        if (body != null) {
-            // The model stands on its rim, its shank up: hang it so the shank's top meets the cord.
-            body.setScale(h)
-            body.setPos(Vector3(0f, -h, 0f))
-            swingRoot.addChild(body)
-        } else {
-            swingRoot.addChild(model(MeshResource.createBox(Vector3(w, h * 0.8f, w * 0.6f), 0.02f), bronze).apply { setPos(Vector3(0f, -h * 0.6f, 0f)) })
-        }
-        holder.addChild(swingRoot)
-        // Pinch targets, wider and taller than the bell itself so a gaze slightly off still lands:
-        // the middle part and the two sides, each with a dot that lights when it is aimed at.
-        fun target(id: String, x: Float, width: Float, side: Boolean) = Entity().also {
-            it.setPos(Vector3(x, -h * 0.6f, w * 0.2f))
-            it.components.set(CollisionComponent(listOf(ShapeResource.createBox(Vector3(width, h * 1.08f, w * 0.8f))), PhysicsMaterialResource()))
-            it.components.set(InteractableComponent())
-            it.components.set(HoverEffectComponent())
-            hits[it] = id
-            swingRoot.addChild(it)
-            val stud = model(sphere, if (side) sideStudMat else studMat).apply {
-                setPos(Vector3(if (side) (if (x < 0) w * 0.1f else -w * 0.1f) else 0f, 0f, w * 0.26f))
-                setScale(if (side) 0.0075f else 0.009f)
-                enabled = studsOn
-            }
-            it.addChild(stud)
-            studs += stud
-        }
-        target("bell:${b.id}:m", 0f, w * 0.44f, false)
-        target("bell:${b.id}:s", -w * 0.42f, w * 0.40f, true)
-        target("bell:${b.id}:s", w * 0.42f, w * 0.40f, true)
-        root.addChild(holder)
-        holders[b.id] = holder
-        swing[b.id] = 0.0
-        receive(holder)
-        respot()
+    // ---- Which rack ----
+
+    /**
+     * Plays the near rack ([on]) or the hall's. The rack no longer played keeps its bells (and the restore chapter's
+     * swaps) but drops its lights; the hall's takes pinches only while it is played.
+     */
+    fun setNearMode(on: Boolean) {
+        if (on == nearMode) return
+        active.quiet()
+        nearMode = on
+        hall.pinchable(pinchOn && !on)
+        nearRoot.enabled = on && nearShown
     }
 
-    /** The model for a bell: which kind it is on the original rack. Stands on its rim, height 1. */
-    private fun bellModel(b: Bell): Entity? =
-        (models[Rack.kind(b).model] ?: models["yong"])?.clone(Entity.CloneOptions(true, true))
-
-    private var studsOn = false
-
-    /** The aim dots matter when the part struck matters and no light is falling on it. */
-    fun showStuds(on: Boolean) {
-        if (on == studsOn) return
-        studsOn = on
-        studs.forEach { it.enabled = on }
+    /** Shows or hides the near rack (it goes while a card stands where it hangs). */
+    fun showNear(visible: Boolean) {
+        nearShown = visible
+        val want = nearMode && visible
+        if (nearRoot.enabled != want) nearRoot.enabled = want
     }
 
-    // ---- Pitch bars (the ladder that makes hearing visible) ----
-
-    /** Under a bell just heard: a gold bar whose height is its pitch. It hangs with the bell when swapped. */
-    fun showPitchBar(b: Bell) {
-        val holder = holders[b.id] ?: return
-        val bar = pitchBars.getOrPut(b.id) { model(cube, pitchMat).also { holder.addChild(it) } }
-        val height = (0.05 + (b.main - 67) * 0.012).toFloat().coerceIn(0.03f, 0.24f)
-        bar.transform().setScaleVector(Vector3(0.05f, height, 0.05f))
-        bar.setPos(Vector3(0f, PITCH_BAR_FOOT + height / 2, 0.14f))
-        bar.enabled = true
+    /** Puts the near rack at [at] in the hall's frame (minus the render offset, plus the player's distance setting). */
+    fun placeNear(at: Vec3) {
+        if (at.distanceTo(nearAt) < 1e-4) return
+        nearAt = at
+        nearRoot.setPos(at)
     }
 
-    fun clearPitchBars() = pitchBars.values.forEach { it.enabled = false }
+    /** Where the near rack's frame sits in the hall's frame. */
+    val nearOffset: Vec3 get() = nearAt
+
+    // ---- Layout ----
+
+    /** The point to strike on bell [b] at [part] on the played rack, in the hall's frame (lights, sounds). */
+    fun strikePoint(b: Bell, part: Part): Vec3 = if (nearMode) near.strikePoint(b, part) + nearAt else hall.strikePoint(b, part)
+
+    // ---- The rack calls, to the played rack (swaps and look-alikes to both, so switching keeps them) ----
+
+    fun showStuds(on: Boolean) { active.showStuds(on); (if (nearMode) hall else near).showStuds(false) }
+    fun showPitchBar(b: Bell) = active.showPitchBar(b)
+    fun clearPitchBars() { hall.clearPitchBars(); near.clearPitchBars() }
+    fun lookAlike(ids: Set<Int>) { hall.lookAlike(ids); near.lookAlike(ids) }
+    fun hangAt(bellId: Int, slotBell: Bell) { hall.hangAt(bellId, slotBell); near.hangAt(bellId, slotBell) }
+    fun outline(targets: Map<Int, Part?>, selected: Int?) = active.outline(targets, selected)
+    fun notes(upcoming: List<Note>, now: Double) = active.notes(upcoming, now)
+    fun judgeBurst(b: Bell, part: Part, perfect: Boolean) = active.judgeBurst(b, part, perfect)
+    fun comboBurst() = active.comboBurst()
+    fun struck(b: Bell, part: Part, strong: Boolean = true, flash: Boolean = true) = active.struck(b, part, strong, flash && !nearMode)
+    fun damped(b: Bell) = active.damped(b)
+    fun celebrate() = active.celebrate()
 
     // ---- The exhibit: the three kinds of bell on stands, in front of the player ----
 
@@ -296,24 +236,16 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
 
     fun exhibitStruck(kind: BellKind) { exhibitSwing[kind] = 1.0 }
 
-    private fun hitOwnedBy(e: Entity, owner: Entity): Boolean {
-        var cur: Entity? = e
-        while (cur != null) {
-            if (cur === owner) return true
-            cur = cur.getParent()
-        }
-        return false
-    }
-
     private var pinchOn = true
 
     /**
      * Whether the bells take pinches. Off while a card stands in front of the rack (device test 2026-11-12: pinching the
-     * start button struck a bell of the bottom row behind it instead).
+     * start button struck a bell of the bottom row behind it instead). v0.6.0: the near rack never does (it is struck with
+     * the held mallets; a fist closing round a mallet must not also strike by gaze).
      */
     fun pinchable(on: Boolean) {
-        if (on == pinchOn) return
         pinchOn = on
+        hall.pinchable(on && !nearMode)
         for (e in hits.keys) {
             if (on) e.components.set(InteractableComponent())
             else e.components.remove(InteractableComponent::class.java)
@@ -327,198 +259,27 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
             hits[cur]?.let { return it }
             cur = cur.getParent()
         }
-        return null
-    }
-
-    /** Hangs [ids] at the middle row's middle size (the look-alike bells of the restore chapter), or back. */
-    fun lookAlike(ids: Set<Int>) {
-        if (ids == uniform) return
-        val changed = (ids + uniform) - (ids intersect uniform)
-        uniform.clear()
-        uniform.addAll(ids)
-        for (b in Rack.BELLS) if (b.id in changed) buildBell(b)
-    }
-
-    /**
-     * Hangs bell [bellId] at the place of [slotOf] (the restore chapter's swaps): moves its holder to
-     * where the bell that belongs at that slot hangs.
-     */
-    fun hangAt(bellId: Int, slotBell: Bell) {
-        val holder = holders[bellId] ?: return
-        val (top, yaw) = anchor(slotBell)
-        holder.setPos(Vector3(top.x.toFloat(), top.y.toFloat(), top.z.toFloat()))
-        holder.transform().eulerAngles = EulerAngles(0f, yaw.toFloat(), 0f)
-        if (slotBell.id == bellId) hungAt.remove(bellId) else hungAt[bellId] = slotBell
-        respot()
-    }
-
-    // ---- Lights ----
-
-    /** Outlines: the bells to strike next (gold for the face, blue for the side) and a selected one (green). */
-    fun outline(targets: Map<Int, Part?>, selected: Int?) {
-        val want = HashMap<Int, Material>()
-        for ((id, part) in targets) want[id] = if (part == Part.SIDE) sideTargetMat else targetMat
-        selected?.let { want[it] = selectMat }
-        for ((id, e) in shells.toList()) if (id !in want) { e.destroy(); shells.remove(id) }
-        for ((id, m) in want) {
-            shells[id]?.destroy()
-            val holder = holders[id] ?: continue
-            val b = Rack.BELLS[id]
-            val h = bellHeight(b).toFloat()
-            val body = bellModel(b)
-            val shell = if (body != null) {
-                body.setScale(h * 1.06f)
-                body.setPos(Vector3(0f, -h * 1.03f, 0f))
-                setMaterials(body, m)
-                body
-            } else model(MeshResource.createBox(Vector3(h * 0.7f, h * 0.85f, h * 0.45f), 0.02f), m).apply { setPos(Vector3(0f, -h * 0.6f, 0f)) }
-            holder.getChildren().getOrNull(1)?.addChild(shell)
-            shells[id] = shell
-        }
-    }
-
-    /**
-     * The lights of coming notes: each falls from above onto its strike point, landing at its time.
-     * [now] is the song time; notes within [LEAD] seconds are drawn.
-     */
-    fun notes(upcoming: List<Note>, now: Double) {
-        while (orbs.size < upcoming.size) {
-            orbs += model(sphere, goldOrb).also { root.addChild(it) }
-            // v0.4.0 (PICO 1119: 「乐谱光点也可以考虑优化，比如增加特效」): each light trails two fading motes.
-            trails += List(2) { model(sphere, goldTrail).also { root.addChild(it) } }
-        }
-        for (i in orbs.indices) {
-            val o = orbs[i]
-            val n = upcoming.getOrNull(i)
-            val tr = trails[i]
-            if (n == null) {
-                if (o.enabled) o.enabled = false
-                tr.forEach { if (it.enabled) it.enabled = false }
-                continue
-            }
-            val left = (n.time - now).coerceIn(0.0, LEAD)
-            // From the player's side straight into the bell's face, landing at the note's time.
-            val (_, yaw) = anchor(n.bell)
-            val y = Math.toRadians(yaw)
-            val k = left / LEAD
-            val p = strikePoint(n.bell, n.part) + Vec3(sin(y), 0.0, cos(y)) * (0.06 + k * FALL) + Vec3(0.0, k * 0.08, 0.0)
-            o.enabled = true
-            o.setPos(p)
-            val s = (if (n.damp) 0.03 else 0.022) * (1 + 0.6 * (1 - left / LEAD))
-            o.setScale(s.toFloat())
-            val m = if (n.damp) dampOrb else if (n.part == Part.SIDE) sideOrb else goldOrb
-            o.components[ModelComponent::class.java]?.materials?.let { mats -> if (mats.size > 0 && mats[0] !== m) mats[0] = m }
-            // The trail: where this light was a moment ago, smaller and fainter.
-            val tm = if (n.damp) dampOrb else if (n.part == Part.SIDE) sideTrail else goldTrail
-            tr.forEachIndexed { j, t ->
-                val back = ((n.time - now) + 0.07 * (j + 1)).coerceIn(0.0, LEAD)
-                val kb = back / LEAD
-                val q = strikePoint(n.bell, n.part) + Vec3(sin(y), 0.0, cos(y)) * (0.06 + kb * FALL) + Vec3(0.0, kb * 0.08, 0.0)
-                t.enabled = left > 0.02
-                t.setPos(q)
-                t.setScale((s * (0.7 - 0.2 * j)).toFloat())
-                t.components[ModelComponent::class.java]?.materials?.let { mats -> if (mats.size > 0 && mats[0] !== tm) mats[0] = tm }
-            }
-        }
-    }
-
-    /** v0.4.0: a judged stroke on [b] at [part]: a burst of light, and a gold ring spreading from it on a perfect. */
-    fun judgeBurst(b: Bell, part: Part, perfect: Boolean) {
-        val p = strikePoint(b, part)
-        sparkle.emit(p + Vec3(0.0, 0.0, 0.03), if (perfect) 26 else 10, if (perfect) 0.5 else 0.3, 0.7, if (perfect) 0.009f else 0.006f)
-        if (!perfect) return
-        val ring = rings.firstOrNull { it.second < 0 } ?: rings.minByOrNull { -it.second } ?: return
-        val i = rings.indexOf(ring)
-        val (_, yaw) = anchor(b)
-        ring.first.setPos(p + Vec3(sin(Math.toRadians(yaw)), 0.0, cos(Math.toRadians(yaw))) * 0.04)
-        ring.first.transform().eulerAngles = EulerAngles(90f, yaw.toFloat(), 0f)
-        ring.first.enabled = true
-        rings[i] = ring.first to 0.0
-    }
-
-    /** v0.4.0: a combo milestone: light rains over the top row. */
-    fun comboBurst() {
-        for (b in Rack.tierOf(2)) sparkle.emit(strikePoint(b, Part.MIDDLE) + Vec3(0.0, 0.25, 0.0), 10, 0.45, 1.3, 0.008f, Vec3(0.0, 0.1, 0.0))
-    }
-
-    // ---- Strokes ----
-
-    /**
-     * A stroke on [b] at [part]: the bell swings, light flashes, and for a pinch ([flash]) a mallet shows where it was
-     * struck. v0.5.0: a remote mallet's own strike shows no second, sideways mallet ([flash] false).
-     */
-    fun struck(b: Bell, part: Part, strong: Boolean = true, flash: Boolean = true) {
-        swing[b.id] = if (strong) 1.0 else 0.5
-        val p = strikePoint(b, part)
-        sparkle.emit(p + Vec3(0.0, 0.0, 0.03), if (strong) 14 else 6, 0.35, 0.6, 0.007f)
-        if (!flash) return
-        val (_, yaw) = anchor(b)
-        val mallet = models["mallet"]?.clone(Entity.CloneOptions(true, true))?.also { it.setScale(0.32f) }
-            ?: model(MeshResource.createCylinder(0.3f, 0.012f), redTrim)
-        val holder = Entity().apply {
-            val y = Math.toRadians(yaw)
-            setPos(Vector3((p.x + sin(y) * 0.12).toFloat(), p.y.toFloat(), (p.z + cos(y) * 0.12).toFloat()))
-            transform().eulerAngles = EulerAngles(0f, yaw.toFloat() + 90f, 0f)
-            addChild(mallet)
-        }
-        root.addChild(holder)
-        mallets += holder to 0.0
-    }
-
-    /** A damp: a soft white flash where the palm stops the bell. */
-    fun damped(b: Bell) {
-        swing[b.id] = 0.0
-        sparkle.emit(strikePoint(b, Part.MIDDLE), 5, 0.12, 0.4, 0.005f)
+        return hall.hitOf(e)
     }
 
     fun musicianBeat(drum: Boolean) {
         if (drum) drumBob = 1.0 else chimeBob = 1.0
     }
 
-    fun celebrate() {
-        for (b in Rack.tierOf(1)) sparkle.emit(strikePoint(b, Part.MIDDLE) + Vec3(0.0, 0.3, 0.0), 8, 0.4, 1.2, 0.008f, Vec3(0.0, 0.2, 0.0))
-    }
-
     fun frame(dt: Double) {
         clock += dt
-        for ((id, s) in swing) {
-            if (s <= 0.001) continue
-            val v = s * exp(-dt * 2.2)
-            swing[id] = v
-            holders[id]?.getChildren()?.getOrNull(1)?.transform()?.eulerAngles = EulerAngles((v * 4 * sin(clock * 9)).toFloat(), 0f, 0f)
-        }
+        hall.frame(dt)
+        if (nearRoot.enabled) near.frame(dt)
         for ((kind, s) in exhibitSwing) {
             if (s <= 0.001) continue
             val v = s * exp(-dt * 2.2)
             exhibitSwing[kind] = v
             exhibitBells[kind]?.transform()?.eulerAngles = EulerAngles((v * 3 * sin(clock * 9)).toFloat(), 0f, 0f)
         }
-        val it = mallets.iterator()
-        val keep = ArrayList<Pair<Entity, Double>>()
-        while (it.hasNext()) {
-            val (e, age) = it.next()
-            val a = age + dt
-            if (a > 0.35) e.destroy() else {
-                e.getChildren().firstOrNull()?.transform()?.eulerAngles = EulerAngles(0f, 0f, (-40 * (1 - a / 0.35)).toFloat())
-                keep += e to a
-            }
-        }
-        mallets.clear()
-        mallets.addAll(keep)
-        // Perfect rings: spread to 4x in 0.4 s and are gone.
-        for (i in rings.indices) {
-            val (e, age) = rings[i]
-            if (age < 0) continue
-            val a = age + dt
-            if (a > 0.4) { e.enabled = false; rings[i] = e to -1.0; continue }
-            e.setScale((0.03 + 0.12 * a / 0.4).toFloat())
-            rings[i] = e to a
-        }
         drumBob = max(0.0, drumBob - dt * 5)
         chimeBob = max(0.0, chimeBob - dt * 5)
         drummer?.getChildren()?.firstOrNull()?.setPos(Vector3(0f, (0.015 * drumBob).toFloat(), 0f))
         chimer?.getChildren()?.firstOrNull()?.setPos(Vector3(0f, (0.015 * chimeBob).toFloat(), 0f))
-        sparkle.update(dt)
     }
 
     // ---- Light from the panorama ----
@@ -544,17 +305,12 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
         val TIERS = com.vrgames.bianzhong.core.RackLayout.TIERS
         /** A bell's width over its height (the 合瓦 shape, seen from the front). */
         const val WIDTH = com.vrgames.bianzhong.core.RackLayout.WIDTH
-        const val LEAD = 1.6
-        const val FALL = 0.6
+        /** How much smaller the near rack's lights, sparks and bars are than the hall's. */
+        const val NEAR_FX = 0.45
         const val SKY_R = 9f
-        /** Where a pitch bar's foot sits, relative to the top of the bell it belongs to. */
-        const val PITCH_BAR_FOOT = -0.62f
         const val EXHIBIT_FOOT = 0.62f
         const val EXHIBIT_Z = -0.78f
 
-        fun setMaterials(e: Entity, m: Material) {
-            e.components[ModelComponent::class.java]?.materials?.let { mats -> for (i in 0 until mats.size) mats[i] = m }
-            e.getChildren().forEach { setMaterials(it, m) }
-        }
+        fun setMaterials(e: Entity, m: Material) = RackView.setMaterials(e, m)
     }
 }

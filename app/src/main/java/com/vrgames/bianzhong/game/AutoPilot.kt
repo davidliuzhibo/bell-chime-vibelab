@@ -54,6 +54,9 @@ object AutoPilot {
     var rhandHook: ((String) -> Unit)? = null
     var rswingHook: ((String) -> Unit)? = null
     var replaceHook: ((Double) -> Unit)? = null
+    /** v0.6.0: a held mallet's swing into a near bell (`nswing`), a fake hand holding a mallet (`nhand`). */
+    var nswingHook: ((String) -> Unit)? = null
+    var nhandHook: ((String) -> Unit)? = null
 
     fun register(context: Context) {
         if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
@@ -78,6 +81,18 @@ object AutoPilot {
             "rhand" -> id?.let { s -> rhandHook?.invoke(s) ?: Log.w(TAG, "rhand: no stage") }
             "rswing" -> id?.let { s -> rswingHook?.invoke(s) ?: Log.w(TAG, "rswing: no stage") }
             "replace" -> replaceHook?.invoke(id?.toDoubleOrNull() ?: 0.0) ?: Log.w(TAG, "replace: no stage")
+            "nswing" -> id?.let { s -> nswingHook?.invoke(s) ?: Log.w(TAG, "nswing: no stage") }
+            "nhand" -> nhandHook?.invoke(id ?: "off") ?: Log.w(TAG, "nhand: no stage")
+            // `near on|off|step <n>`: which rack is played, and the near one's distance.
+            "near" -> android.os.Handler(android.os.Looper.getMainLooper()).post {
+                val a = (id ?: "").split(" ", ",").filter { it.isNotBlank() }
+                when (a.firstOrNull()) {
+                    "on" -> if (!Game.nearRack) Game.toggleNearRack()
+                    "off" -> if (Game.nearRack) Game.toggleNearRack()
+                    "step" -> Game.moveNearRack((a.getOrNull(1)?.toIntOrNull() ?: 0) - Game.nearStep)
+                }
+                Log.i(TAG, "near: rack ${if (Game.nearRack) "near" else "hall"}, step ${Game.nearStep}")
+            }
             "guide" -> Game.debugGuide(id != "off")
             "follow" -> Game.toggleMalletFollow()
             "start" -> Game.start()

@@ -21,6 +21,16 @@ class Performance(val song: Song, val speed: Double = 1.0) {
     var strays = 0; private set
     val length = song.length / speed
 
+    /**
+     * v0.6.1 (device 2026-11-24, 小星星 on the near rack: 「正好 0、稍早稍晚 11、漏掉 33」, accuracy 0%): how late the held
+     * mallets' strokes come (s), learned as the song goes. The headset's hand tracking reaches the game some tens of
+     * milliseconds after the hand moves, and a player keeps a steady habit of striking a little early or late; a learned
+     * lag takes both off, so a steady player is judged on rhythm, not on the headset. Starts at [MALLET_LAG_S], moves a
+     * third of the way to each matched stroke's offset, kept within [0, MAX_LAG_S]. Pinches are not corrected (their
+     * own clock has the menu's 节奏校准).
+     */
+    var lag = MALLET_LAG_S; private set
+
     sealed interface Hit {
         data class Struck(val index: Int, val judge: Judge) : Hit
         data class Damped(val index: Int, val judge: Judge) : Hit
@@ -32,7 +42,8 @@ class Performance(val song: Song, val speed: Double = 1.0) {
      * The player pinched [bell] at time [t]. With [partAssist] the right bell is enough, since a gaze
      * aimed at a bell's middle or edge is hard to hold at speed; without it [part] has to match too.
      */
-    fun hit(t: Double, bell: Bell, part: Part, partAssist: Boolean = false): Hit {
+    fun hit(t0: Double, bell: Bell, part: Part, partAssist: Boolean = false, mallet: Boolean = false): Hit {
+        val t = if (mallet) t0 - lag else t0
         var best = -1
         var bestDt = Double.MAX_VALUE
         for (i in notes.indices) {
@@ -61,6 +72,7 @@ class Performance(val song: Song, val speed: Double = 1.0) {
         }
         val n = notes[best]
         val d = t - n.time
+        if (mallet) lag = (lag + LEARN * d).coerceIn(0.0, MAX_LAG_S)
         val j = when {
             abs(d) <= PERFECT_S -> Judge.PERFECT
             d < 0 -> Judge.GOOD
@@ -74,7 +86,8 @@ class Performance(val song: Song, val speed: Double = 1.0) {
     fun advance(t: Double): List<Int> {
         val out = ArrayList<Int>()
         for (i in notes.indices) {
-            if (judged[i] == null && t - notes[i].time > MISS_AFTER) {
+            // Waits the longest a stroke can still come (with the mallets' learned lag).
+            if (judged[i] == null && t - notes[i].time > MISS_AFTER + MAX_LAG_S) {
                 judged[i] = Judge.MISS
                 out += i
             }
@@ -82,13 +95,17 @@ class Performance(val song: Song, val speed: Double = 1.0) {
         return out
     }
 
-    fun done(t: Double) = t > length + MISS_AFTER + 0.5 || judged.all { it != null } && t > length
+    fun done(t: Double) = t > length + MISS_AFTER + MAX_LAG_S + 0.5 || judged.all { it != null } && t > length
 
-    /** Share of the song played well (0..1): perfects count fully, near ones 70%, strays cost a little. */
+    /**
+     * Share of the song played well (0..1): perfects count fully, near ones 70%, strays cost a little. v0.6.1: strays
+     * cost at most [MAX_STRAY_COST] in all (0.6.0: 1% each without end, so ~20 of them took a run with 11 notes played
+     * to 0%; with held mallets a mallet brushing a neighbour on the way rings it).
+     */
     fun accuracy(): Double {
         if (notes.isEmpty()) return 0.0
         val sum = judged.sumOf { it?.score ?: 0.0 }
-        return max(0.0, sum / notes.size - strays * STRAY_COST)
+        return max(0.0, sum / notes.size - minOf(strays * STRAY_COST, MAX_STRAY_COST))
     }
 
     fun count(j: Judge) = judged.count { it == j }
@@ -97,13 +114,21 @@ class Performance(val song: Song, val speed: Double = 1.0) {
     fun stars(): Int = stars(accuracy())
 
     companion object {
-        const val PERFECT_S = 0.09
-        const val GOOD_S = 0.2
-        const val MISS_AFTER = 0.25
+        /**
+         * v0.6.1 (device 2026-11-24: 「尽量放行，别把用户卡在第一关」): wider windows (0.09 / 0.2 s before), a lower bar to
+         * pass (0.7 before) and to the stars (0.85 / 0.95 before).
+         */
+        const val PERFECT_S = 0.12
+        const val GOOD_S = 0.3
+        const val MISS_AFTER = 0.32
         const val STRAY_COST = 0.01
-        const val PASS = 0.7
-        const val TWO = 0.85
-        const val THREE = 0.95
+        const val MAX_STRAY_COST = 0.08
+        const val PASS = 0.55
+        const val TWO = 0.75
+        const val THREE = 0.9
+        const val MALLET_LAG_S = 0.06
+        const val MAX_LAG_S = 0.18
+        const val LEARN = 0.33
 
         /** Stars for an accuracy (a hair of rounding allowed at each bound). */
         fun stars(acc: Double) = when {
