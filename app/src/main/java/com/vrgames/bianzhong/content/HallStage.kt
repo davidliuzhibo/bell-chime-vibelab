@@ -264,7 +264,8 @@ fun HallStage() {
                 Log.i(INPUT_TAG, "view global -> scene: 0 ${m(0f, 0f, 0f)} x1000 ${m(1000f, 0f, 0f)} y1000 ${m(0f, 1000f, 0f)} z1000 ${m(0f, 0f, 1000f)}")
             }
             content.addEntity(Entity().apply {
-                components.set(DirectionalLightComponent(Color(0xFFFFE2B8).toColor4(), 700f, false))
+                // v0.7.0: 950 lux (was 700): the bells stand in a hall with windows and lamps now, not in the dark.
+                components.set(DirectionalLightComponent(Color(0xFFFFE2B8).toColor4(), 950f, false))
                 components[TransformComponent::class.java]?.setEulerAngles(EulerAngles(-50f, -25f, 0f))
             })
             val tex = HashMap<String, TextureResource>()
@@ -430,11 +431,11 @@ fun HallStage() {
 }
 
 /** Textures loaded if present (see docs/素材来源.md). */
-private val TEXTURES = listOf("hall", "floor")
+private val TEXTURES = listOf("hall", "floor", "shell_yuefang")
 private val HAND_ICONS = listOf("hand_l", "hand_r", "hand_l_off", "hand_r_off")
 /** Hand speed (m/s) above which the mallet head leaves a trail. */
 private const val TRAIL_SPEED = 0.5
-private val MODELS = listOf("sky", "niu", "yong", "bo", "pillar", "rack", "drum", "qing", "mallet", "musician")
+private val MODELS = listOf("sky", "shell_yuefang", "niu", "yong", "bo", "pillar", "rack", "drum", "qing", "mallet", "musician")
 /** Thick bronze plaques behind the card panels (tools/panel3d); [PANEL_SIZES] are their insides. */
 private val PANEL_FRAMES = mapOf(PANEL_CARD to "card", PANEL_INTRO to "intro", PANEL_RESULT to "result", PANEL_EXHIBIT to "exhibit", PANEL_FREE to "free")
 

@@ -87,11 +87,24 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
         build()
     }
 
+    /** v0.7.0: the baked hall is there (the round floor of 0.6.1 is then only the mat's middle). */
+    var hasShell = false; private set
+
     private fun build() {
+        // v0.7.0 (PICO 1130: 「编钟好看，场景还能提升」): a real hall round the bells — a Chu music hall with lacquer
+        // columns, bracket blocks and beams, lattice windows, a lacquer screen behind the bells, hangings, low tables and
+        // bronze lamp stands, its light baked in (models/shell_yuefang.glb, tools/build_yuefang.py; drawn unlit). The
+        // panorama on a sphere stays only as the stand-in for a missing model.
+        val shell = models["shell_yuefang"]?.clone(Entity.CloneOptions(true, true))
+        val shellTex = tex["shell_yuefang"]
         // Sky (the hall panorama) and floor.
         val skyTex = tex["hall"]
-        val sky = models["sky"]?.clone(Entity.CloneOptions(true, true))
-        if (sky != null && skyTex != null) {
+        val sky = if (shell != null && shellTex != null) null else models["sky"]?.clone(Entity.CloneOptions(true, true))
+        if (shell != null && shellTex != null) {
+            setMaterials(shell, UnlitMaterial.create().apply { setBaseColorTexture(shellTex); setCullingMode(MaterialCullingMode.NONE) })
+            root.addChild(shell)
+            hasShell = true
+        } else if (sky != null && skyTex != null) {
             sky.setScale(SKY_R / 12f)
             sky.setPos(Vector3(0f, 1.2f, 0f))
             setMaterials(sky, UnlitMaterial.create().apply { setBaseColorTexture(skyTex) })
@@ -103,7 +116,8 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
         val floor = tex["floor"]?.let { t ->
             PhysicallyBasedMaterial.create().apply { setBaseColorTexture(t); setEmissiveTexture(t); setEmissiveColor(color(0.3f, 0.3f, 0.3f)); setRoughness(0.55f) }
         } ?: floorMat
-        root.addChild(model(MeshResource.createCylinder(0.02f, 3.2f), floor).apply { setPos(Vector3(0f, -0.01f, 0f)) })
+        // (In the baked hall the floor is the hall's own: planks and a rush mat. The lacquer disc stays under the rack.)
+        root.addChild(model(MeshResource.createCylinder(0.02f, if (hasShell) 2.45f else 3.2f), floor).apply { setPos(Vector3(0f, if (hasShell) 0.012f else -0.01f, 0f)) })
         // The rack's beams and posts are one baked model (tools/build_rack.py), a single draw call;
         // the bronze swordsmen hold the lowest beam at both ends.
         models["rack"]?.clone(Entity.CloneOptions(true, true))?.let { root.addChild(it) }
@@ -285,7 +299,8 @@ class HallView(val models: Map<String, Entity>, private val tex: Map<String, Tex
     // ---- Light from the panorama ----
 
     fun useIbl(t: TextureResource) {
-        iblSource.components.set(ImageBasedLightComponent(ImageBasedLightSource.Single(t), 9f))
+        // v0.7.0: brighter round the bells (PICO 1120: the hall read dark; now it has windows and lamps to light it by).
+        iblSource.components.set(ImageBasedLightComponent(ImageBasedLightSource.Single(t), if (hasShell) 9.45f else 9f))
         receive(root)
     }
 
