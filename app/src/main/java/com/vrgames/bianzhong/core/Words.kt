@@ -9,30 +9,30 @@ package com.vrgames.bianzhong.core
 object Words {
     private val NEAR = mapOf(
         // core/Lessons.kt: the tutorial.
-        "看着发亮的这口钟，右手挥槌（或右手捏）：敲它的正面（正鼓）。" to "举起手里的木槌，敲发亮这口钟的钟面中间（正鼓）。",
-        "再用右手敲这一口的正面。" to "再敲这一口钟面的中间。",
-        "……再左手挥槌（或左手捏），敲它的侧面（侧鼓，蓝色光点）：同一口钟，换了一个音！这就是“一钟双音”。" to
-            "……再敲它钟面的边上（侧鼓，蓝色光点）：同一口钟，换了一个音！这就是“一钟双音”。",
-        "它还在响：趁着余音，再挥槌（或捏）它一下，就是用手掌按住，让声音停下（止音）。" to "它还在响：趁着余音再敲它一下，就是按住它，让声音停下（止音）。",
-        "角（G 钟的侧面：左手）……" to "角（G 钟钟面的边上）……",
+        "Look at the glowing bell. Swing or pinch with your right hand to play the center." to "Raise a mallet and strike the center of the glowing bell.",
+        "Use your right hand on this center too." to "Hit the center of this one too.",
+        "…now swing or pinch with the left hand for the blue edge. Same bell, a new note!" to
+            "…now hit the blue edge. Same bell, a different note!",
+        "Strike again while it rings to mute it, as if damping it with your palm." to "Strike again while it rings to mute it.",
+        "Jue (left hand on the edge of G)…" to "Jue (edge of G)…",
         // The practice before the restore chapter.
-        "小练习：只有两口钟。先右手挥槌（或右手捏）敲发亮的左边这口，听它的音。金色柱子越高，音越高。" to
-            "小练习：只有两口钟。先用木槌敲发亮的左边这口，听它的音。金色柱子越高，音越高。",
+        "Try two bells. Swing or pinch with your right hand to play the glowing bell on the left. A taller gold bar means a higher pitch." to
+            "Try two bells. Hit the glowing left bell. A taller gold bar means a higher pitch.",
         // Level intros.
-        "跟着亮光，学会右手敲正面、左手敲侧面，还有止音。" to "跟着亮光，学会敲钟面中间（正鼓）、敲钟面边上（侧鼓），还有止音。",
-        "先做一个两口钟的小练习。中层有五口钟挂乱了，它们长得一模一样。敲一下钟（挥木槌或捏）就能听它的音：把它们从左到右按从低到高换回去。" to
-            "先做一个两口钟的小练习。中层有五口钟挂乱了，它们长得一模一样。用木槌敲一下钟就能听它的音：把它们从左到右按从低到高换回去。",
-        "光点落到哪口钟上，就在它落下的那一刻敲响。金色用右手敲正鼓，蓝色用左手敲侧鼓，白色的圈是止音。" to
-            "光点落到哪口钟上，就在它落下的那一刻敲响。金色敲钟面中间（正鼓），蓝色敲钟面边上（侧鼓），白色的圈是止音。两只手都能敲。",
-        "这首里的“3”是 G 钟的侧面：同一口钟，右手正鼓、左手侧鼓交替。" to "这首里的“3”是 G 钟的侧面：同一口钟，中间（正鼓）和边上（侧鼓）交替。",
+        "Follow the light. Play the center with your right hand, the edge with your left, then learn to mute." to "Follow the light and learn to strike the center and edge, then mute a ringing bell.",
+        "Practice on two bells. Then sort five identical bells in the middle row by pitch, low to high from left to right. Swing or pinch to listen and swap." to
+            "Practice with two bells. Then strike the five identical bells in the middle row and arrange them from low to high, left to right.",
+        "Play as each light lands. Gold means right hand on the center, blue means left on the edge. Mute on a white ring." to
+            "Strike as each light lands. Gold means center, blue means edge, white ring means mute. Use either hand.",
+        "For note 3, play the edge of G. Alternate right and left on the same bell." to "For note 3, strike the edge of G. Alternate center and edge on the same bell.",
         // game/Game.kt.
-        "金色的光点：右手挥槌（或右手捏）敲正鼓；蓝色的：左手挥槌（或左手捏）敲侧鼓。连着敲准，连击越长得分越高。" to
-            "金色的光点：敲钟面中间（正鼓）；蓝色的：敲钟面边上（侧鼓）。两只手都能敲。连着敲准，连击越长得分越高。",
-        "敲一下钟（挥木槌或捏）听它的音，金色柱子会记下音高。再敲另一口，两口就换位置。要让柱子从左到右一级比一级高。" to
-            "用木槌敲一下钟听它的音，金色柱子会记下音高。再敲另一口，两口就换位置。要让柱子从左到右一级比一级高。",
-        "跟着光点：金色用右手敲正鼓，蓝色用左手敲侧鼓，白圈是止音。" to "跟着光点：金色敲钟面中间（正鼓），蓝色敲钟面边上（侧鼓），白圈是止音。",
-        "这口钟对了：换左手（敲侧鼓）试试。" to "这口钟对了：这次敲钟面的边上（侧鼓）。",
-        "这口钟对了：换右手（敲正鼓）试试。" to "这口钟对了：这次敲钟面的中间（正鼓）。",
+        "Gold means right hand on the center, blue means left on the edge. Build a combo for more points." to
+            "Hit the center for gold, the edge for blue. Use either hand. Build a combo for more points.",
+        "Swing or pinch to hear a bell. Its gold bar shows pitch. Play another to swap them. Make the bars rise from left to right." to
+            "Hit a bell to hear it. Its gold bar shows pitch. Hit another to swap them. Make the bars rise from left to right.",
+        "Gold = right at center. Blue = left at edge. White ring = mute." to "Gold = center. Blue = edge. White ring = mute.",
+        "Correct bell! Try the left hand on its edge." to "Correct bell! Try the edge.",
+        "Correct bell! Try the right hand on its center." to "Correct bell! Try the center.",
     )
 
     /** [s] as said on the near rack ([near]) or the hall's (unchanged). Also inside a longer line (提示：…). */
@@ -44,7 +44,7 @@ object Words {
     }
 
     /** Words that only fit the hall's rack (hands, pinches). */
-    val HALL_ONLY = listOf("左手", "右手", "捏", "挥槌")
+    val HALL_ONLY = listOf("left hand", "right hand", "pinch", "swing", "right at center", "left at edge")
 
     /** Every line the near words replace (for the test). */
     val hallLines: Set<String> get() = NEAR.keys

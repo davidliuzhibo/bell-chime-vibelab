@@ -76,7 +76,7 @@ object MalletGeometry {
  * axis; a slow push only touches. Readings that repeat (a tracker frozen on its last frame) never strike.
  */
 class RemoteMallet(val hand: Int) {
-    enum class Status(val zh: String) { NO_HAND("未检测到"), CALIBRATING("校准中"), READY("就位"), FROZEN("追踪暂停") }
+    enum class Status(val zh: String) { NO_HAND("Not detected"), CALIBRATING("Aligning"), READY("Ready"), FROZEN("Tracking paused") }
 
     sealed interface Event {
         /** Struck at [at] (the crossing, interpolated between readings) with the hand at [speed] m/s along the swing. */

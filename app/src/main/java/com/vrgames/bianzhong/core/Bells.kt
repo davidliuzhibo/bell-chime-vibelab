@@ -17,7 +17,7 @@ data class Bell(val id: Int, val tier: Int, val slot: Int, val main: Int, val si
     fun note(part: Part) = if (part == Part.MIDDLE) main else side
 }
 
-enum class Part(val label: String) { MIDDLE("正面"), SIDE("侧面") }
+enum class Part(val label: String) { MIDDLE("Center"), SIDE("Edge") }
 
 object Rack {
     private fun tier(t: Int, vararg mains: Pair<Int, Int>) = mains.mapIndexed { k, (m, gap) -> Triple(t, k, m to m + gap) }

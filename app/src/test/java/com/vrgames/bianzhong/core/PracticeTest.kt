@@ -24,7 +24,7 @@ class PracticeTest {
     }
 
     @Test fun narrationTextsAreALengthThatPlaysInUnderHalfAMinute() {
-        for (t in BellTopics.ALL) assertTrue("${t.id} ${t.narration.length}", t.narration.length in 60..110)
+        for (t in BellTopics.ALL) assertTrue("${t.id} ${t.narration.length}", t.narration.trim().split(Regex("\\s+")).size in 20..50)
     }
 
     @Test fun partAssistAcceptsTheRightBellAtEitherPartButStrictDoesNot() {

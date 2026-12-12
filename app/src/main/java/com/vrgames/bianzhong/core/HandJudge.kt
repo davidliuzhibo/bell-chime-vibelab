@@ -28,9 +28,9 @@ class HandJudge {
     data class HandSample(val palm: Vec3?, val pinch: Double?, val ready: Boolean)
 
     enum class Rule(val code: String, val zh: String) {
-        NEAREST("nearest", "按手位置"),
-        SIDE("side", "按左右位置"),
-        RISE("rise", "按手指动作"),
+        NEAREST("nearest", "Hand position"),
+        SIDE("side", "Left or right"),
+        RISE("rise", "Finger motion"),
         NONE("none", ""),
     }
 

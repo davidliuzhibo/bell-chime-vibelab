@@ -6,32 +6,32 @@ package com.vrgames.bianzhong.core
  */
 data class BellTopic(val id: String, val title: String, val subtitle: String, val narration: String, val kind: BellKind? = null)
 
-enum class BellKind(val model: String, val label: String) { NIU("niu", "钮钟"), YONG("yong", "甬钟"), BO("bo", "镈钟") }
+enum class BellKind(val model: String, val label: String) { NIU("niu", "Niu bell"), YONG("yong", "Yong bell"), BO("bo", "Bo bell") }
 
 object BellTopics {
     val ALL = listOf(
         BellTopic(
-            "overview", "曾侯乙编钟", "全套 65 件：19 钮钟 + 45 甬钟 + 1 镈钟",
-            "1978 年，湖北随州出土了曾侯乙编钟，距今两千四百多年。全套 65 件，分三层八组挂在曲尺形的钟架上：上层 19 件钮钟，中下层 45 件甬钟，再加一件镈钟，钟的总重超过两吨半。",
+            "overview", "The bells of Marquis Yi", "65 bells · 19 Niu, 45 Yong and 1 Bo",
+            "In 1978, archaeologists unearthed the bells of Marquis Yi in Suizhou. Over 2,400 years old, the L-shaped rack holds eight groups on three levels. The 19 Niu, 45 Yong and single Bo weigh over 2.5 tonnes together.",
         ),
         BellTopic(
-            "niu", "钮钟", "上层 19 件 · 顶上一个方钮，直着挂",
-            "钮钟，是编钟里最小巧的一种。它的顶上只有一个方形的钮，可以直直地挂在架子上。曾侯乙编钟的上层，19 件都是钮钟，个头小，音也最高，声音清亮。",
+            "niu", "Niu bell", "19 on top · Upright, square loop",
+            "The smallest bells hang straight down from a square loop. All 19 bells in the top row are Niu bells. They sing with the highest, brightest voices.",
             BellKind.NIU,
         ),
         BellTopic(
-            "yong", "甬钟", "中下层 45 件 · 顶上一根长柱，斜着挂",
-            "甬钟，顶上有一根长长的圆柱，叫作“甬”，钟靠它斜挂在架子上。曾侯乙编钟的中层和下层一共有 45 件甬钟，是这套乐器的主力。钟身上那些突起的乳钉叫作“枚”，一般认为能让余音收得更干净。",
+            "yong", "Yong bell", "45 below · Angled, long stem",
+            "A long stem called a yong holds these bells at an angle. The 45 in the middle and bottom rows form the core of the set. Raised studs called mei may help the sound fade cleanly.",
             BellKind.YONG,
         ),
         BellTopic(
-            "bo", "镈钟", "全套仅 1 件 · 钟口是平的",
-            "镈钟，钟口是平的，不像钮钟和甬钟那样向上弯成弧形，钟声也更浑厚。曾侯乙编钟里只有一件镈钟，挂在下层正中，是楚惠王送给曾侯乙的礼物，钟上的铭文记下了这件事。",
+            "bo", "Bo bell", "Just one · A flat rim",
+            "Unlike the curved Niu and Yong, the Bo has a flat rim and a rich, deep tone. It hangs in the center of the bottom tier. Its inscription records a gift from King Hui of Chu to Marquis Yi.",
             BellKind.BO,
         ),
         BellTopic(
-            "twotones", "一钟双音", "敲正面和敲侧面，是两个音",
-            "编钟最奇妙的地方，是一口钟能敲出两个音。它的横截面像两片瓦合在一起，叫合瓦形。敲正面和敲侧面，振动的部位不同，就发出两个不同的音，通常相差三度。你可以在面前这几口钟上试试。",
+            "twotones", "One bell, two notes", "Two notes on one bell",
+            "Each bell has a cross section like two curved tiles joined together. Striking the center and edge excites different vibrations, giving two notes usually a third apart. Try the bells in front of you.",
         ),
     )
     fun byId(id: String) = ALL.first { it.id == id }

@@ -10,18 +10,18 @@ class Tutorial {
     val steps: List<Step> = run {
         fun b(n: String) = Rack.BELLS.first { it.main == Rack.midi(n) }
         listOf(
-            Step(b("C5"), Part.MIDDLE, false, "看着发亮的这口钟，右手挥槌（或右手捏）：敲它的正面（正鼓）。"),
-            Step(b("A4"), Part.MIDDLE, false, "再用右手敲这一口的正面。"),
-            Step(b("G4"), Part.MIDDLE, false, "这口钟的正面……"),
-            Step(b("G4"), Part.SIDE, false, "……再左手挥槌（或左手捏），敲它的侧面（侧鼓，蓝色光点）：同一口钟，换了一个音！这就是“一钟双音”。"),
-            Step(b("E5"), Part.MIDDLE, false, "敲这一口。"),
-            Step(b("E5"), Part.MIDDLE, true, "它还在响：趁着余音，再挥槌（或捏）它一下，就是用手掌按住，让声音停下（止音）。"),
-            Step(b("G4"), Part.MIDDLE, false, "最后，按顺序敲出五个音：宫……"),
-            Step(b("A4"), Part.MIDDLE, false, "商……"),
-            Step(b("G4"), Part.SIDE, false, "角（G 钟的侧面：左手）……"),
-            Step(b("D5"), Part.MIDDLE, false, "徵……"),
-            Step(b("E5"), Part.MIDDLE, false, "羽。"),
-            Step(b("G5"), Part.MIDDLE, false, "再高一个八度的宫，收尾！"),
+            Step(b("C5"), Part.MIDDLE, false, "Look at the glowing bell. Swing or pinch with your right hand to play the center."),
+            Step(b("A4"), Part.MIDDLE, false, "Use your right hand on this center too."),
+            Step(b("G4"), Part.MIDDLE, false, "Play the center…"),
+            Step(b("G4"), Part.SIDE, false, "…now swing or pinch with the left hand for the blue edge. Same bell, a new note!"),
+            Step(b("E5"), Part.MIDDLE, false, "Strike this bell."),
+            Step(b("E5"), Part.MIDDLE, true, "Strike again while it rings to mute it, as if damping it with your palm."),
+            Step(b("G4"), Part.MIDDLE, false, "Play five notes in order. Gong…"),
+            Step(b("A4"), Part.MIDDLE, false, "Shang…"),
+            Step(b("G4"), Part.SIDE, false, "Jue (left hand on the edge of G)…"),
+            Step(b("D5"), Part.MIDDLE, false, "Zhi…"),
+            Step(b("E5"), Part.MIDDLE, false, "Yu."),
+            Step(b("G5"), Part.MIDDLE, false, "Finish with Gong an octave higher!"),
         )
     }
     var at = 0; private set
@@ -120,11 +120,11 @@ class Practice(private val lowBell: Int, private val highBell: Int) {
     }
 
     val say: String get() = when (step) {
-        Step.LISTEN_LEFT -> "小练习：只有两口钟。先右手挥槌（或右手捏）敲发亮的左边这口，听它的音。金色柱子越高，音越高。"
-        Step.LISTEN_RIGHT -> "再敲右边这口。听：它比左边的低，金色柱子也矮。"
-        Step.PICK_LOW -> "规矩是从左到右由低到高，所以这两口要换位置。先敲矮柱子的这口，选中它。"
-        Step.PICK_HIGH -> "再敲另一口：两口钟就交换了位置。"
-        Step.DONE -> "换好了，柱子一级比一级高！正式关一样做：听音、比较、两两交换。"
+        Step.LISTEN_LEFT -> "Try two bells. Swing or pinch with your right hand to play the glowing bell on the left. A taller gold bar means a higher pitch."
+        Step.LISTEN_RIGHT -> "Play the right bell. Its pitch and gold bar are both lower."
+        Step.PICK_LOW -> "Arrange low to high, left to right. Play the bell with the shorter bar to select it."
+        Step.PICK_HIGH -> "Now play the other bell to swap them."
+        Step.DONE -> "Good! The bars now rise in order. Listen, compare and swap pairs in the next challenge."
     }
 
     /** A pinch on bell [id]; true if it was the one the step wants. */
@@ -147,15 +147,15 @@ object Levels {
 
     data class Level(val id: String, val chapter: Int, val title: String, val kind: Kind, val song: Song? = null, val musicians: Boolean = false, val intro: String)
 
-    val CHAPTERS = listOf("第一章 · 认识编钟", "第二章 · 乐坊复原", "第三章 · 跟谱演奏", "第四章 · 乐师合奏", "第五章 · 大典")
+    val CHAPTERS = listOf("1 · Meet the bells", "2 · Restore the rack", "3 · Follow the score", "4 · Ensemble", "5 · Grand ceremony")
 
     val ALL = listOf(
-        Level("tutorial", 0, "认识编钟", Kind.TUTORIAL, intro = "跟着亮光，学会右手敲正面、左手敲侧面，还有止音。"),
-        Level("restore", 1, "乐坊复原", Kind.RESTORE, intro = "先做一个两口钟的小练习。中层有五口钟挂乱了，它们长得一模一样。敲一下钟（挥木槌或捏）就能听它的音：把它们从左到右按从低到高换回去。"),
-        Level("twinkle", 2, "小星星", Kind.SONG, Songs.TWINKLE, intro = "光点落到哪口钟上，就在它落下的那一刻敲响。金色用右手敲正鼓，蓝色用左手敲侧鼓，白色的圈是止音。"),
-        Level("jasmine", 2, "茉莉花", Kind.SONG, Songs.JASMINE, intro = "这首里的“3”是 G 钟的侧面：同一口钟，右手正鼓、左手侧鼓交替。"),
-        Level("farewell", 3, "送别", Kind.SONG, Songs.FAREWELL, musicians = true, intro = "鼓和磬的乐师来了。这首要用到下层的大钟，长音的结尾记得止音。"),
-        Level("joy", 4, "大典 · 欢乐颂", Kind.SONG, Songs.JOY, musicians = true, intro = "大典开始！整首不能漏太多，长音结尾要止音。"),
+        Level("tutorial", 0, "Meet the bells", Kind.TUTORIAL, intro = "Follow the light. Play the center with your right hand, the edge with your left, then learn to mute."),
+        Level("restore", 1, "Restore the rack", Kind.RESTORE, intro = "Practice on two bells. Then sort five identical bells in the middle row by pitch, low to high from left to right. Swing or pinch to listen and swap."),
+        Level("twinkle", 2, "Twinkle, Twinkle, Little Star", Kind.SONG, Songs.TWINKLE, intro = "Play as each light lands. Gold means right hand on the center, blue means left on the edge. Mute on a white ring."),
+        Level("jasmine", 2, "Jasmine Flower", Kind.SONG, Songs.JASMINE, intro = "For note 3, play the edge of G. Alternate right and left on the same bell."),
+        Level("farewell", 3, "Farewell", Kind.SONG, Songs.FAREWELL, musicians = true, intro = "Drums and stone chimes join in. Use the large lower bells and mute at the end of long notes."),
+        Level("joy", 4, "Ceremony · Ode to Joy", Kind.SONG, Songs.JOY, musicians = true, intro = "The ceremony begins! Stay on beat and mute at the end of long notes."),
     )
 
     fun byId(id: String) = ALL.first { it.id == id }

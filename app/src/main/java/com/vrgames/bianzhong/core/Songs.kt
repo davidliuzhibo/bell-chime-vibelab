@@ -55,7 +55,7 @@ class Song(val id: String, val title: String, val about: String, val tonic: Int,
 object Songs {
     /** 小星星 (the old French air Mozart varied), 1 = G4. */
     val TWINKLE = Song(
-        "twinkle", "小星星", "一首人人会唱的老歌，旋律来自十八世纪的法国民谣。", Rack.midi("G4"), 76.0,
+        "twinkle", "Twinkle, Twinkle, Little Star", "This familiar tune comes from an 18th-century French song.", Rack.midi("G4"), 76.0,
         """
         1 1 5 5 | 6 6 5:2 | 4 4 3 3 | 2 2 1:2x |
         5 5 4 4 | 3 3 2:2 | 5 5 4 4 | 3 3 2:2 |
@@ -65,7 +65,7 @@ object Songs {
 
     /** 茉莉花 (Jiangsu folk song), 1 = G4: the 3s are the G bell's side tone. */
     val JASMINE = Song(
-        "jasmine", "茉莉花", "江苏民歌。清朝时就传到了欧洲，被写进了歌剧《图兰朵》。", Rack.midi("G4"), 62.0,
+        "jasmine", "Jasmine Flower", "A Jiangsu folk song that reached Europe during the Qing dynasty and later featured in Turandot.", Rack.midi("G4"), 62.0,
         """
         3 3:0.5 5:0.5 6:0.5 1':0.5 1':0.5 6:0.5 | 5 5:0.5 6:0.5 5:2 |
         3 3:0.5 5:0.5 6:0.5 1':0.5 1':0.5 6:0.5 | 5 5:0.5 6:0.5 5:2x |
@@ -76,7 +76,7 @@ object Songs {
 
     /** 送别 (J. P. Ordway's 1851 melody, sung in China with Li Shutong's words), 1 = C4: the big bells. */
     val FAREWELL = Song(
-        "farewell", "送别", "“长亭外，古道边”。旋律来自一首十九世纪的美国歌曲，李叔同填上了中文词。", Rack.midi("C4"), 70.0,
+        "farewell", "Farewell", "Li Shutong wrote Chinese lyrics about an old road and a pavilion to a 19th-century American tune.", Rack.midi("C4"), 70.0,
         """
         5 3:0.5 5:0.5 1':2 | 6 1' 5:2 | 5 1:0.5 2:0.5 3 2:0.5 1:0.5 | 2:4x |
         5 3:0.5 5:0.5 1':1.5 7:0.5 | 6 1' 5:2 | 5 2:0.5 3:0.5 4:1.5 7_:0.5 | 1:4x |
@@ -87,7 +87,7 @@ object Songs {
 
     /** 欢乐颂 (Beethoven's Ninth), 1 = C5: the 4s are the D bell's side tone. */
     val JOY = Song(
-        "joy", "欢乐颂", "贝多芬第九交响曲里的旋律，如今在世界各地的庆典上演奏。", Rack.midi("C5"), 92.0,
+        "joy", "Ode to Joy", "This melody from Beethoven’s Ninth Symphony is played at celebrations around the world.", Rack.midi("C5"), 92.0,
         """
         3 3 4 5 | 5 4 3 2 | 1 1 2 3 | 3:1.5 2:0.5 2:2x |
         3 3 4 5 | 5 4 3 2 | 1 1 2 3 | 2:1.5 1:0.5 1:2x |
@@ -98,7 +98,7 @@ object Songs {
 
     /** 铃儿响叮当 (James Lord Pierpont, 1857), 1 = C5: the silver trophy's hidden tune. */
     val JINGLE = Song(
-        "jingle", "铃儿响叮当", "1857 年写成的歌，原本是为感恩节写的，后来成了最有名的圣诞歌。", Rack.midi("C5"), 104.0,
+        "jingle", "Jingle Bells", "Written in 1857, this winter song became a Christmas favorite.", Rack.midi("C5"), 104.0,
         """
         3 3 3:2 | 3 3 3:2 | 3 5 1:1.5 2:0.5 | 3:4x |
         4 4 4:1.5 4:0.5 | 4 3 3 3:0.5 3:0.5 | 3 2 2 3 | 2:2 5:2x |

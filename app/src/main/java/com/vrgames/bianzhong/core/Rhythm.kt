@@ -3,7 +3,7 @@ package com.vrgames.bianzhong.core
 import kotlin.math.abs
 import kotlin.math.max
 
-enum class Judge(val label: String, val score: Double) { PERFECT("正好", 1.0), GOOD("稍早", 0.7), LATE("稍晚", 0.7), MISS("漏掉", 0.0) }
+enum class Judge(val label: String, val score: Double) { PERFECT("Perfect", 1.0), GOOD("Early", 0.7), LATE("Late", 0.7), MISS("Miss", 0.0) }
 
 /**
  * Playing a song in time: every stroke and damp of the [song] judged by how near its time the player
@@ -62,9 +62,9 @@ class Performance(val song: Song, val speed: Double = 1.0) {
             val near = notes.indices.filter { judged[it] == null }.minByOrNull { abs(notes[it].time - t) }?.let { notes[it] }
             val why = near?.takeIf { abs(it.time - t) < 0.6 }?.let { n ->
                 when {
-                    n.bell.id != bell.id -> "该敲另一口钟"
+                    n.bell.id != bell.id -> "Wrong bell"
                     n.damp -> null
-                    n.part != part -> "该敲${n.part.label}"
+                    n.part != part -> "Play ${n.part.label}"
                     else -> null
                 }
             }

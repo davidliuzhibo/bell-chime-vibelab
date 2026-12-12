@@ -161,7 +161,7 @@ object Game {
     /** Shows a level's intro card (its first step waits for 开始). */
     fun open(l: Levels.Level) {
         if (!progress.open(l)) {
-            say("这一关还没开放：先完成前面的。")
+            say("Finish the earlier chapters first.")
             return
         }
         stopAuto()
@@ -232,8 +232,8 @@ object Game {
                 val told = prefs?.getBoolean("lr_told", false) == true
                 if (!told) {
                     prefs?.edit()?.putBoolean("lr_told", true)?.apply()
-                    say("金色的光点：右手挥槌（或右手捏）敲正鼓；蓝色的：左手挥槌（或左手捏）敲侧鼓。连着敲准，连击越长得分越高。")
-                } else say(if (fast) "高手谱：快三成！" else "准备……")
+                    say("Gold means right hand on the center, blue means left on the edge. Build a combo for more points.")
+                } else say(if (fast) "Expert · 30% faster!" else "Get ready…")
                 showHandsGuide()
             }
         }
@@ -245,7 +245,7 @@ object Game {
         view?.clearPitchBars()
         hangRestore()
         phase = Phase.RESTORE
-        say("敲一下钟（挥木槌或捏）听它的音，金色柱子会记下音高。再敲另一口，两口就换位置。要让柱子从左到右一级比一级高。")
+        say("Swing or pinch to hear a bell. Its gold bar shows pitch. Play another to swap them. Make the bars rise from left to right.")
     }
 
     private fun hangPractice() {
@@ -347,7 +347,7 @@ object Game {
                 if (ok && step.damp) {
                     s?.damp(b); view?.damped(b)
                 } else ring(part)
-                if (!ok) say(if (step.bell.id != b.id) "不是这一口：看发亮的那口钟。" else if (step.damp) "要趁它还在响的时候再敲一下。" else "这口钟对了：${if (step.part == Part.SIDE) "换左手（敲侧鼓）" else "换右手（敲正鼓）"}试试。")
+                if (!ok) say(if (step.bell.id != b.id) "Try the glowing bell." else if (step.damp) "Hit again while it still rings." else "Correct bell! Try ${if (step.part == Part.SIDE) "left hand on edge" else "right hand on center"}.")
                 else if (t.done) finish(t.stars(), 1.0) else say(t.current!!.say)
             }
             Phase.PRACTICE -> {
@@ -355,7 +355,7 @@ object Game {
                 ring(Part.MIDDLE, false)
                 if (id in p.order) view?.showPitchBar(b)
                 if (!p.pinch(id)) {
-                    say("敲发亮的那一口钟。")
+                    say("Strike the glowing bell.")
                     return
                 }
                 selected = if (p.step == Practice.Step.PICK_HIGH) id else null
@@ -372,7 +372,7 @@ object Game {
                 if (id in r.order) view?.showPitchBar(b)
                 val i = r.order.indexOf(id)
                 if (i < 0) {
-                    say("这口钟没挂乱。要换的是中层发亮的五口。")
+                    say("This bell is in place. Swap the five glowing bells in the middle row.")
                     return
                 }
                 val sel = selected
@@ -431,7 +431,7 @@ object Game {
             if (com.vrgames.bianzhong.core.Score.milestone(combo)) {
                 view?.comboBurst()
                 sound?.play(Sfx.QING, QING_AT)
-                say("${combo} 连击！得分 ×${com.vrgames.bianzhong.core.Score.multiplier(combo)}")
+                say("${combo} combo! Score ×${com.vrgames.bianzhong.core.Score.multiplier(combo)}")
             }
         }
     }
@@ -453,10 +453,10 @@ object Game {
             Phase.RESTORE -> restore?.hint()?.let { (i, j) ->
                 val r = restore!!
                 selected = r.order[i]
-                say("提示：发绿光的这口钟，应该挂到从左数第 ${r.slots[j] + 1} 个位置。")
+                say("The green bell belongs in position ${r.slots[j] + 1} from the left.")
             }
-            Phase.TUTORIAL -> tutorial?.current?.let { say("提示：${it.say}") }
-            else -> say("跟着光点：金色用右手敲正鼓，蓝色用左手敲侧鼓，白圈是止音。")
+            Phase.TUTORIAL -> tutorial?.current?.let { say("Hint · ${it.say}") }
+            else -> say("Gold = right at center. Blue = left at edge. White ring = mute.")
         }
         version++
     }
@@ -675,7 +675,7 @@ object Game {
     fun next() {
         val n = progress.next()
         if (n != null) open(n) else {
-            say("五章都完成了！可以在「乐谱」里重奏任何一首，把星星拿满。")
+            say("All five chapters complete! Replay any song in the songbook to earn all the stars.")
             phase = Phase.RESULT
             version++
         }
@@ -695,7 +695,7 @@ object Game {
     fun grandShow() {
         if (!progress.gold && !AutoPilot.debug) return
         sound?.play(Sfx.GONG)
-        say("大典开始！帷幔拉开，乐师就位……")
+        say("The curtain rises. The musicians are ready…")
         val joy = Songs.JOY.notes
         val gap = Songs.JOY.length + 2.0
         val all = joy.map { it.copy(time = it.time + 2.0) } + Songs.JINGLE.notes.map { it.copy(time = it.time * 1.0 + gap + 2.0) }
@@ -703,7 +703,7 @@ object Game {
         song = Songs.JOY
         playAuto(all, musicians = true) {
             phase = Phase.RESULT
-            say("大典礼成！")
+            say("Ceremony complete!")
             view?.celebrate()
             version++
         }
@@ -717,7 +717,7 @@ object Game {
         level = null
         song = null
         phase = Phase.FREE
-        say("自由演奏：随便敲。点「录音」把一段演奏录下来，再点「回放」听。")
+        say("Play freely. Select Record, then Play back to hear your music.")
         showHandsGuide()
         version++
     }
@@ -726,23 +726,23 @@ object Game {
         if (recordOn) {
             recordOn = false
             saveRecording()
-            say("录好了：${recording.size} 个音。点「回放」听一听。")
+            say("Saved ${recording.size} notes. Select Play back to listen.")
         } else {
             recording.clear()
             recordOn = true
-            say("开始录音：现在敲的每个音都会录下来。")
+            say("Recording every note you play.")
         }
         version++
     }
 
     fun replay() {
         if (recording.isEmpty()) {
-            say("还没有录音。")
+            say("Nothing recorded yet.")
             return
         }
         recordOn = false
         playAuto(recording.map { (ms, id, part) -> Note(ms / 1000.0 + 0.5, Rack.BELLS[id], part) }, musicians = false) {
-            say("回放完了。")
+            say("Playback finished.")
         }
     }
 
